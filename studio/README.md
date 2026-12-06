@@ -2,64 +2,51 @@
 
 A shared digital art studio. People open a public room and work together on one big, persistent canvas, with an emphasis on texture, pattern, colour, repetition and geometry. There are no scores, no accounts and no room codes.
 
+It runs on Cloudflare: one Worker, one Durable Object for the room list and one Durable Object per room. Nothing else to create, host or pay for beyond a Cloudflare account. (The original zero-dependency Node server is still here as `server.js`; see "Self-hosting" at the end.)
+
 ## Run it
 
 ```bash
-node server.js            # needs Node 18 or newer; there is nothing to npm install
-# open http://localhost:8080
+npm install
+npm run dev            # the real Workers runtime on http://localhost:8787
+npm test               # protocol tests: real runtime, real WebSockets, 100+ checks
 ```
 
-Environment variables:
+`npm test` starts `wrangler dev` itself (three times: the main run, a restart to prove persistence, and one with small limits to prove tidying), so there is nothing to set up. The two-browser test (a desktop and a phone using the real page) needs Playwright and a Chromium:
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `PORT` | `8080` | HTTP and WebSocket port |
-| `HOST` | `0.0.0.0` | Address to bind to |
-| `DATA_DIR` | `./data` | Where rooms and artwork are stored. Back this folder up. |
-| `NODE_ENV` | | Set to `production` to cache `index.html` in memory |
-| `TRUST_PROXY` | `1` | Read the client IP from `X-Forwarded-For`. Set to `0` if there is no proxy in front. |
+```bash
+PW=/path/to/playwright/index.mjs CHROMIUM_PATH=/path/to/chromium node dev/browser-test.mjs
+```
 
 ## Deploy
 
-The server is one long-running Node process. It serves the page and the WebSocket endpoint `/ws` on the same port, so it needs a host that runs Node: a small VPS, Fly.io, Render, Railway or similar. Static hosting such as Cloudflare Pages can't run it. You can still put Cloudflare's proxy in front, because Cloudflare passes WebSockets through.
+From GitHub (no tools needed): **Actions → Deploy Cloudflare Workers → Run workflow → `studio`**. It installs, runs the tests, deploys, and checks `https://studio.deeley.org/healthz`. It uses the same repository secrets as the other apps (`CLOUDFLARE_API` or `CLOUDFLARE_API_TOKEN`, and `CLOUDFLARE_ACCOUNT_ID`). The `studio.deeley.org` custom domain is created by the first deploy (allow a minute); the `deeley.org` zone must be on the same Cloudflare account.
 
-**systemd + Caddy (simplest on a VPS)**
+Or from a terminal: `npx wrangler login` once, then `npm run deploy`.
 
-```ini
-# /etc/systemd/system/studio.service
-[Service]
-WorkingDirectory=/opt/studio
-ExecStart=/usr/bin/node server.js
-Environment=PORT=8080 NODE_ENV=production DATA_DIR=/var/lib/studio
-Restart=always
-User=www-data
-[Install]
-WantedBy=multi-user.target
-```
+There is no data to migrate or back up by hand: each room's artwork lives in its own Durable Object's SQLite storage. Cloudflare keeps it across deploys.
+
+## How it is built
 
 ```
-# Caddyfile (Caddy proxies WebSockets automatically and sets up HTTPS)
-studio.deeley.org {
-  reverse_proxy localhost:8080
-}
+Browser ──► Worker (src/worker.js)
+              │  /ws              ─► Directory object  (the room list)
+              │  /ws?room=<id>    ─► Room object       (that room's artwork)
+              │  /thumb/<id>      ─► Directory object  (the preview image)
+              │  everything else  ─► static files in ./public
 ```
 
-**nginx**: the WebSocket upgrade headers are required.
+**Worker** (`src/worker.js`). Serves the page and its scripts, hands each WebSocket to the right object, serves thumbnails, and refuses sockets opened from any other website (the `Origin` must be this site).
 
-```nginx
-location / {
-  proxy_pass http://127.0.0.1:8080;
-  proxy_http_version 1.1;
-  proxy_set_header Upgrade $http_upgrade;
-  proxy_set_header Connection "upgrade";
-  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-  proxy_read_timeout 1h;
-}
-```
+**Directory** (`src/directory.js`). One object that knows every room: name, creator, mark count, last change, thumbnail, and a live head-count that each room reports. It creates rooms (and enforces six per address per hour), pushes the room list to everyone looking at the directory page (at most every 700 ms), and forgets user rooms nobody ever drew in after a week. Data: SQLite tables `rooms`, `thumbs`, `creates`.
 
-**Docker**: `docker build -t studio . && docker run -p 8080:8080 -v studio-data:/data studio`
+**Room** (`src/room.js`). One object per room, created the first time someone opens it. It holds the room's marks, layers, trash, chat and activity feed in SQLite (`ops`, `meta`, `chat`, `feed`), validates and orders every mark, relays cursors and in-progress strokes, enforces undo ownership, and streams the whole canvas to anyone who joins (in messages of about 600 KB, so a canvas full of large fills never exceeds the 1 MiB socket limit). Marks are one row each, so a quiet room costs nothing: the object hibernates and wakes with its state a query away.
 
-## How it works
+**The page switches sockets.** The page keeps one WebSocket at a time: to the directory while you browse, to the room (`/ws?room=<id>`) while you are inside one. `public/app/net.js` swaps them when you enter or leave a room, and reconnects to the right one if the network drops. The pings are a fixed string answered by the platform without waking the object, so idle rooms really do hibernate.
+
+**Tidying.** Undone marks, marks buried under a "clear", and marks on layers that were deleted are dropped once they make up more than half of a room's rows (checked at most every 30 seconds, and only above 2,000 rows), the same rule the Node server applied to its log. Deleted layers stay restorable (the last five).
+
+## How it works (the page)
 
 **Operations, not pixels.** Every mark is a small, deterministic operation: a stroke's points plus its brush, settings and random seed, a shape, a generator's parameters, or a compressed fill mask. Each client renders the same operation identically, so the network only carries a few hundred bytes per mark.
 
@@ -71,28 +58,53 @@ location / {
 
 **Live collaboration.** Strokes stream to everyone while they are being drawn, alongside named cursors. Chat and a gentle activity feed are included.
 
-**Persistence.** Each room has an append-only event log on disk that is compacted automatically, plus a meta file and a thumbnail for the directory. Rooms and artwork outlive everyone leaving and server restarts.
+**Persistence.** Everything a room needs is in its Durable Object's SQLite database: nothing is held only in memory, so rooms and artwork outlive everyone leaving, restarts and deploys.
 
 **Local recovery.** IndexedDB caches each room for an instant reopen. It also keeps marks that never reached the server and resends them on reconnect, and it stores your private snapshot gallery.
 
 **Limits** (top of `server.js`): rooms per IP per hour, total rooms, points per stroke, operation size, operations per second per connection, live operations per room, layers, chat rate, and a size cap on each room's log. Every operation is validated on the server.
 
+## Limits
+
+Set at the top of `src/shared.js`; every mark is validated on the server.
+
+| Limit | Value |
+|---|---|
+| Rooms in the studio | 400 |
+| New rooms per address per hour | 6 |
+| People in one room | 60 |
+| Marks per second per connection | 40 (bursts of 120; a fill costs 6) |
+| Points in one stroke | 12,000 numbers |
+| Size of one mark | 400 KB |
+| Live marks per room | 60,000 |
+| Stored marks per room | 120 MB |
+| Layers per room | 24 |
+| Chat | 300 characters, 20 messages a minute |
+| Thumbnail | 90 KB, one every 5 seconds per connection |
+
 ## Files
 
 ```
-server.js            Node server: HTTP, hand-rolled WebSocket, rooms, persistence, validation
-public/index.html    Markup and all styles
+src/worker.js         Worker: routes, static files, thumbnails, socket origin check
+src/room.js           Room Durable Object: marks, layers, chat, cursors, tidying (SQLite)
+src/directory.js      Directory Durable Object: room list, head-counts, thumbnails, creation
+src/shared.js         Limits, validation, helpers shared by both objects
+wrangler.jsonc        Worker, assets, the two objects, studio.deeley.org custom domain
+public/index.html     Markup and all styles
 public/app/
-  main.js            App: directory, studio UI, input, collaboration, layers, export
-  engine.js          Tiled layers, op rasterisation, symmetry, partial rebuilds, compositing
-  brushes.js         About 50 deterministic brushes: basic, pattern, texture, organic, pixel
-  shapes.js          Shapes, geometric constructions, pixel shapes
-  gens.js            12 generators (noise, mandala, fractal, marble, Voronoi, topo, halftone…)
-  paint.js           Solid, gradient, seamless pattern tiles, procedural texture tiles
-  colorui.js         Colour wheel, HSV/RGB/HEX, palettes, gradients, paint types
-  tools.js           Tool registry, defaults, live tool previews
-  net.js             WebSocket client (reconnecting, outbox) and IndexedDB helpers
-  util.js            Seeded random numbers, periodic noise, colour maths, palettes
+  main.js             App: directory, studio UI, input, collaboration, layers, export
+  net.js              WebSocket client (reconnecting, per-room socket, outbox) and IndexedDB helpers
+  engine.js           Tiled layers, op rasterisation, symmetry, partial rebuilds, compositing
+  brushes.js          About 50 deterministic brushes: basic, pattern, texture, organic, pixel
+  shapes.js           Shapes, geometric constructions, pixel shapes
+  gens.js             12 generators (noise, mandala, fractal, marble, Voronoi, topo, halftone…)
+  paint.js            Solid, gradient, seamless pattern tiles, procedural texture tiles
+  colorui.js          Colour wheel, HSV/RGB/HEX, palettes, gradients, paint types
+  tools.js            Tool registry, defaults, live tool previews
+  util.js             Seeded random numbers, periodic noise, colour maths, palettes
+dev/test.mjs          Protocol tests against the real runtime
+dev/browser-test.mjs  Two browsers (desktop + phone) using the real page
+server.js             The original Node server (self-hosting alternative, see below)
 ```
 
 ## Keyboard (desktop)
@@ -102,3 +114,13 @@ public/app/
 ## Touch
 
 One finger draws. Two fingers pinch and pan. A two-finger tap undoes and a three-finger tap redoes. Once an Apple Pencil has been used, fingers only pan and zoom, so your palm can rest on the screen. Size and opacity sliders sit on the left edge.
+
+## Self-hosting (the original Node server)
+
+`server.js` is the original single-process Node server (Node 18+, no dependencies): the same page and the same protocol, with rooms kept as files on disk. It is not used by the Cloudflare deployment and is kept for anyone who would rather run it on their own machine:
+
+```bash
+node server.js            # http://localhost:8080
+```
+
+`PORT`, `HOST`, `DATA_DIR`, `NODE_ENV` and `TRUST_PROXY` configure it; put Caddy or nginx in front for HTTPS (WebSocket upgrade headers are required), or `docker build -t studio . && docker run -p 8080:8080 -v studio-data:/data studio`. The page works unchanged against either.

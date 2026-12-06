@@ -1,0 +1,25 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "studio-deeley",
+  "main": "src/worker.js",
+  "compatibility_date": "2025-06-01",
+
+  // The page and its scripts are static files in ./public. The Worker runs first
+  // so it can route /ws, /thumb/* and the room pages; anything else falls through
+  // to the static files.
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
+
+  // One Directory object (the room list, head-counts and thumbnails) and one Room
+  // object per room (its marks, layers and chat). Both keep their data in SQLite
+  // inside the object, so there is nothing else to create or pay for.
+  "durable_objects": {
+    "bindings": [
+      { "name": "DIRECTORY", "class_name": "Directory" },
+      { "name": "ROOM", "class_name": "Room" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Directory", "Room"] }],
+
+  "observability": { "enabled": true },
+  "routes": [{ "pattern": "studio.deeley.org", "custom_domain": true }]
+}

@@ -13,7 +13,7 @@ on:
       app:
         description: Which app to deploy
         type: choice
-        options: [arkanoid-duel, gallery, soliteam, draw-together, braille-blitz, drop-wall, ranker, inkprint, todo, both, diagnose]
+        options: [arkanoid-duel, gallery, soliteam, draw-together, braille-blitz, drop-wall, ranker, inkprint, todo, studio, both, diagnose]
         default: arkanoid-duel
 
 concurrency:
@@ -272,6 +272,36 @@ jobs:
         run: for i in $(seq 1 12); do curl -fsS https://todo.deeley.org/api/health && { echo " todo.deeley.org answers"; exit 0; }; sleep 10; done; echo "::error::todo.deeley.org did not answer"; exit 1
 
   # Read-only checks: what can the token actually do? Prints results only, never the token.
+  studio:
+    if: inputs.app == 'studio'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: studio
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API || secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check the token is there
+        run: test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Add the CLOUDFLARE_API (or CLOUDFLARE_API_TOKEN) repository secret first"; exit 1; }
+      - run: npm install
+      # The tests run the real Workers runtime (workerd) and talk to it over WebSockets.
+      - run: npm test
+      - name: Deploy
+        run: npx wrangler deploy
+      - name: Smoke test
+        run: |
+          for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            curl -fsS https://studio.deeley.org/healthz && exit 0
+            echo "waiting for studio.deeley.org (a new custom domain can take a minute)..."; sleep 10
+          done
+          echo "::warning::Deployed, but https://studio.deeley.org/healthz did not answer yet; give the new domain a few minutes."
+
   diagnose:
     if: inputs.app == 'diagnose'
     runs-on: ubuntu-latest
