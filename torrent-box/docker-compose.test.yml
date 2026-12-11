@@ -1,0 +1,25 @@
+# Optional live test against a REAL qBittorrent engine. Skipped by default; not part of CI.
+#
+#   mkdir -p .test-config .test-downloads
+#   QBIT_CONFIG_DIR=$PWD/.test-config QBIT_USERNAME=admin QBIT_PASSWORD=live-test-password-123 npm run qbit-init -- seed
+#   docker compose -f docker-compose.test.yml up -d
+#   QBIT_LIVE_URL=http://127.0.0.1:18080 QBIT_LIVE_DOWNLOADS=$PWD/.test-downloads npm run test:live
+#   docker compose -f docker-compose.test.yml down
+#
+# The downloads folder is mounted at the SAME path inside the container, so the paths the app tells qBittorrent to use are valid there.
+# The test builds a tiny torrent whose content is already on disk (the engine verifies it and reports it complete), so it needs no
+# internet and no peers. If you want to download something real as well, add a small, freely licensed torrent (for example a
+# Linux distribution's official .torrent) through the app and watch it complete.
+name: torrent-box-live-test
+services:
+  qbittorrent:
+    image: lscr.io/linuxserver/qbittorrent:${QBIT_IMAGE_TAG:-5.2.3}
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      WEBUI_PORT: "8080"
+    volumes:
+      - ./.test-config:/config
+      - ./.test-downloads:${PWD}/.test-downloads
+    ports:
+      - "127.0.0.1:18080:8080"

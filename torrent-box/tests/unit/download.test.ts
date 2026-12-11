@@ -36,9 +36,8 @@ describe('contentDisposition', () => {
 });
 
 describe('contentTypeFor', () => {
-  it('knows common types and defaults to octet-stream', () => {
-    expect(contentTypeFor('x.MKV')).toBe('video/x-matroska');
-    expect(contentTypeFor('x.iso')).toBe('application/x-iso9660-image');
-    expect(contentTypeFor('x.weird')).toBe('application/octet-stream');
+  it('never lets the browser render a download inline: everything but zip is octet-stream', () => {
+    for (const name of ['x.MKV', 'x.mp4', 'x.mp3', 'x.pdf', 'x.png', 'x.html', 'x.txt', 'x.iso', 'x.weird']) expect(contentTypeFor(name)).toBe('application/octet-stream');
+    expect(contentTypeFor('x.ZIP')).toBe('application/zip');
   });
 });

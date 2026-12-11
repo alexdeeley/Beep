@@ -31,6 +31,7 @@ export function Home() {
   const [acting, setActing] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const pendingScroll = useRef<string | null>(null);
+  useEffect(() => { document.documentElement.dataset.ready = '1'; }, []); // lets tests (and anything else) know the page is interactive
 
   // After adding something, scroll its card into view as soon as it shows up in the list.
   useEffect(() => {

@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ClientError, postJson } from '@/lib/client';
 import { BigButton } from './BigButton';
 
@@ -7,6 +7,7 @@ export function LoginForm() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  useEffect(() => { document.documentElement.dataset.ready = '1'; }, []);
 
   async function submit() {
     setBusy(true);

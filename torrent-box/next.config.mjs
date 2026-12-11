@@ -9,6 +9,9 @@ const securityHeaders = [
 
 const nextConfig = {
   output: 'standalone',
+  // This app lives in a sub-folder of a bigger repository: keep the build (and the standalone output) rooted here.
+  outputFileTracingRoot: import.meta.dirname,
+  turbopack: { root: import.meta.dirname },
   poweredByHeader: false,
   reactStrictMode: true,
   // The Content-Security-Policy (with a per-request nonce) is set in proxy.ts; frame-ancestors is there too.

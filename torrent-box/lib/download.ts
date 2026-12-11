@@ -33,14 +33,12 @@ export function contentDisposition(filename: string): string {
   return `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`;
 }
 
-const TYPES: Record<string, string> = {
-  '.mp4': 'video/mp4', '.m4v': 'video/x-m4v', '.mkv': 'video/x-matroska', '.webm': 'video/webm', '.mov': 'video/quicktime', '.avi': 'video/x-msvideo',
-  '.mp3': 'audio/mpeg', '.flac': 'audio/flac', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.wav': 'audio/wav', '.m4a': 'audio/mp4',
-  '.pdf': 'application/pdf', '.epub': 'application/epub+zip', '.zip': 'application/zip', '.iso': 'application/x-iso9660-image',
-  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp',
-  '.txt': 'text/plain; charset=utf-8', '.srt': 'application/x-subrip', '.gz': 'application/gzip', '.xz': 'application/x-xz', '.tar': 'application/x-tar',
-};
-export const contentTypeFor = (name: string): string => TYPES[path.extname(name).toLowerCase()] ?? 'application/octet-stream';
+// Why files are sent as application/octet-stream and not with their "real" type: a top-level navigation to audio, video, images, PDFs or
+// text can be rendered inline by the browser even when Content-Disposition says "attachment" (WebKit hands video to its media plug-in
+// and never starts a download; see DECISIONS.md). A generic binary type, together with the attachment header and the real file
+// name, makes Safari use its download manager every time, and the file name still gives Files its icon and type.
+const ARCHIVE_TYPES: Record<string, string> = { '.zip': 'application/zip' };
+export const contentTypeFor = (name: string): string => ARCHIVE_TYPES[path.extname(name).toLowerCase()] ?? 'application/octet-stream';
 
 export function linkErrorPage(title: string, message: string, status: number): Response {
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><title>${title}</title>

@@ -1,0 +1,139 @@
+# Torrent Box on one Linux server. See DEPLOY.md.
+#
+# Networks
+#   web       caddy <-> app
+#   internal  app, worker, qbit-init <-> qbittorrent (no route to the internet: `internal: true`)
+#   egress    qBittorrent ONLY: it needs the internet to find peers, and nothing else is attached to it
+# Only caddy (80/443) and qBittorrent's peer port are published. qBittorrent's web interface (8080) never is.
+
+name: torrent-box
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+x-app: &app
+  build: { context: ., dockerfile: docker/app.Dockerfile }
+  image: torrent-box-app:latest
+  env_file: .env
+  user: "${PUID:-1000}:${PGID:-1000}"
+  restart: unless-stopped
+  logging: *logging
+
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [web]
+    depends_on:
+      app: { condition: service_healthy }
+    mem_limit: 256m
+    logging: *logging
+
+  app:
+    <<: *app
+    read_only: true
+    tmpfs: ["/tmp"]
+    volumes:
+      - ./downloads:/downloads:ro      # the app only streams files; deletion goes through qBittorrent or the worker
+      - ./appdata:/data                # notices.json
+    networks: [web, internal]
+    depends_on:
+      qbittorrent: { condition: service_healthy }
+    mem_limit: 512m
+    cpus: 1.0
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  worker:
+    <<: *app
+    command: ["node", "worker/cleanup.js"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    volumes:
+      - ./downloads:/downloads         # read-write: orphan cleanup only
+      - ./appdata:/data
+    networks: [internal]
+    depends_on:
+      qbittorrent: { condition: service_healthy }
+    healthcheck: { disable: true }
+    mem_limit: 256m
+    cpus: 0.5
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # Runs once BEFORE qBittorrent's first start: writes our WebUI password into its config, so there is never a default password.
+  qbit-seed:
+    <<: *app
+    command: ["node", "worker/qbit-init.js", "seed"]
+    restart: "no"
+    read_only: true
+    tmpfs: ["/tmp"]
+    volumes:
+      - ./qbit-config:/config
+    network_mode: none
+    healthcheck: { disable: true }
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  qbittorrent:
+    image: lscr.io/linuxserver/qbittorrent:${QBIT_IMAGE_TAG:-5.2.3}   # pinned; bump deliberately
+    restart: unless-stopped
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-UTC}
+      WEBUI_PORT: "8080"
+      TORRENTING_PORT: ${TORRENT_PORT:-51413}
+    volumes:
+      - ./qbit-config:/config
+      - ./downloads:/downloads
+    ports:                              # peer connections only. NOT 8080.
+      - "${TORRENT_PORT:-51413}:${TORRENT_PORT:-51413}/tcp"
+      - "${TORRENT_PORT:-51413}:${TORRENT_PORT:-51413}/udp"
+    networks: [internal, egress]
+    depends_on:
+      qbit-seed: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1:8080/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      start_period: 40s
+      retries: 5
+    mem_limit: 2g
+    logging: *logging
+
+  # Runs once after qBittorrent is healthy: sets category, paths, queueing, seeding limits and WebUI protections.
+  qbit-init:
+    <<: *app
+    command: ["node", "worker/qbit-init.js", "apply"]
+    restart: "no"
+    read_only: true
+    tmpfs: ["/tmp"]
+    networks: [internal]
+    depends_on:
+      qbittorrent: { condition: service_healthy }
+    healthcheck: { disable: true }
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+networks:
+  web: {}
+  internal:
+    internal: true
+  egress: {}
+
+volumes:
+  caddy_data: {}
+  caddy_config: {}

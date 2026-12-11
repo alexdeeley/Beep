@@ -17,7 +17,7 @@ type Props = {
 };
 
 export function DownloadCard({ d, busy, onPause, onResume, onCancel, onRemove }: Props) {
-  const title = d.name || 'Getting file info…';
+  const title = d.state === 'metadata' ? 'Getting file info…' : d.name || 'Getting file info…';
 
   if (d.state === 'complete') return <CompleteCard d={d} busy={busy} onRemove={onRemove} />;
 
@@ -36,6 +36,7 @@ export function DownloadCard({ d, busy, onPause, onResume, onCancel, onRemove }:
       <div className="stack" style={{ gap: 6 }}>
         <p className="label">{label}</p>
         <h3 className="title">{title}</h3>
+        {d.state === 'metadata' && d.name && <p className="small">{d.name}</p>}
       </div>
       {bar}
       {d.state !== 'metadata' && (

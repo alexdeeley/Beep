@@ -1,6 +1,6 @@
 // Runs the whole app against a fake qBittorrent, no Docker needed:  npm run dev:mock
 //   MODE=start npm run dev:mock   (serves the production build; used by the end-to-end tests)
-// Sign in with the password "letmein". Set MOCK_FAST=1 for quick downloads.
+// Sign in with the password "letmein". Tune the simulation with MOCK_META_MS, MOCK_SPEED_MBPS and MOCK_SIZE_MB.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -18,10 +18,13 @@ const data = path.join(root, 'data');
 fs.mkdirSync(path.join(downloads, 'torrentbox'), { recursive: true });
 fs.mkdirSync(data, { recursive: true });
 
-const fast = process.env.MOCK_FAST === '1';
+const MB = 1024 * 1024;
 const mock = await new MockQbit({
-  downloadsDir: downloads, port: mockPort, metadataMs: fast ? 800 : 4000, bytesPerSecond: fast ? 20 * 1024 * 1024 : 2 * 1024 * 1024,
-  magnetSize: fast ? 20 * 1024 * 1024 : 300 * 1024 * 1024,
+  downloadsDir: downloads, port: mockPort,
+  metadataMs: Number(process.env.MOCK_META_MS ?? 4000),
+  bytesPerSecond: Number(process.env.MOCK_SPEED_MBPS ?? 2) * MB,
+  magnetSize: Number(process.env.MOCK_SIZE_MB ?? 300) * MB,
+  magnetFiles: [{ name: 'Sample Linux ISO/linux.iso', size: Number(process.env.MOCK_SIZE_MB ?? 300) * MB }],
 }).start();
 
 const env = {
@@ -43,7 +46,17 @@ const env = {
 };
 console.log(`mock qBittorrent on ${mock.url}; app on http://localhost:${port} (password: letmein); files in ${root}`);
 
-const next = spawn(path.resolve('node_modules/.bin/next'), [mode, '-p', String(port)], { env, stdio: 'inherit' });
+let next;
+if (mode === 'start') {
+  // Run exactly what the Docker image runs: the standalone server, with static files and public/ beside it.
+  const sa = path.resolve('.next/standalone');
+  if (!fs.existsSync(path.join(sa, 'server.js'))) throw new Error('Run "npm run build" first.');
+  fs.cpSync(path.resolve('.next/static'), path.join(sa, '.next/static'), { recursive: true });
+  fs.cpSync(path.resolve('public'), path.join(sa, 'public'), { recursive: true });
+  next = spawn(process.execPath, ['server.js'], { cwd: sa, env: { ...env, PORT: String(port), HOSTNAME: '0.0.0.0' }, stdio: 'inherit' });
+} else {
+  next = spawn(path.resolve('node_modules/.bin/next'), ['dev', '-p', String(port)], { env, stdio: 'inherit' });
+}
 const stop = () => { next.kill('SIGTERM'); void mock.stop().finally(() => process.exit(0)); };
 process.on('SIGINT', stop);
 process.on('SIGTERM', stop);

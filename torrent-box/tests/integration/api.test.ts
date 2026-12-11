@@ -286,7 +286,7 @@ describe('save links and /dl streaming', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('content-length')).toBe(String(FILE));
     expect(res.headers.get('accept-ranges')).toBe('bytes');
-    expect(res.headers.get('content-type')).toBe('video/mp4');
+    expect(res.headers.get('content-type')).toBe('application/octet-stream'); // see DECISIONS.md
     expect(res.headers.get('cache-control')).toBe('private, no-store');
     expect(res.headers.get('x-robots-tag')).toBe('noindex');
     const cd = res.headers.get('content-disposition')!;

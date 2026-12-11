@@ -1,0 +1,42 @@
+# Public entry point. Only this service publishes ports 80 and 443; certificates come from Let's Encrypt automatically.
+{
+	email {$ACME_EMAIL}
+	servers {
+		timeouts {
+			idle 10m
+		}
+	}
+}
+
+{$DOMAIN} {
+	# Compress pages and API responses, but never /dl/*: compressing would drop Content-Length and break Range requests.
+	@compressible not path /dl/*
+	encode @compressible zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+
+	# A .torrent upload is at most 10 MB; allow a little for the multipart envelope.
+	@api path /api/*
+	request_body @api {
+		max_size 12MB
+	}
+
+	# Downloads: stream straight through, with long timeouts so multi-gigabyte files are not cut off.
+	handle /dl/* {
+		reverse_proxy app:3000 {
+			flush_interval -1
+			transport http {
+				dial_timeout 5s
+				response_header_timeout 5m
+				read_timeout 0
+			}
+		}
+	}
+
+	handle {
+		reverse_proxy app:3000
+	}
+}

@@ -32,11 +32,12 @@ export function AddTorrentCard({ onAdded }: { onAdded: (hash: string) => void })
 
   async function addMagnet() {
     setError(null);
-    const parsed = parseMagnet(magnet);
+    const value = fieldRef.current?.value ?? magnet; // the live field value, in case the page was typed into before it finished loading
+    const parsed = parseMagnet(value);
     if (!parsed.ok) { setError(parsed.error); fieldRef.current?.focus(); return; }
     setBusy('magnet');
     try {
-      const r = await postJson<{ hash: string }>('/api/torrents', { magnet: magnet.trim() });
+      const r = await postJson<{ hash: string }>('/api/torrents', { magnet: value.trim() });
       setMagnet('');
       onAdded(r.hash);
     } catch (e) {

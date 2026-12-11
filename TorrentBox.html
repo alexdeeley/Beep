@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Torrent Box</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+  :root { --accent: #ffe14a; --muted: #bdbdbd; --line: #3a3a3a; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { background: #000; color-scheme: dark; -webkit-text-size-adjust: 100%; }
+  body { margin: 0; min-height: 100dvh; background: #000; color: #fff; font: 1.125rem/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  main { max-width: 640px; margin: 0 auto; padding: 14px 16px 48px; display: grid; gap: 18px; }
+  header { display: flex; align-items: center; gap: 14px; padding-bottom: 12px; border-bottom: 2px solid var(--line); }
+  #beep-back { flex: none; width: 48px; height: 48px; border-radius: 50%; border: 3px solid #fff; display: flex; align-items: center; justify-content: center;
+    color: #fff; text-decoration: none; font: 700 32px/1 system-ui, sans-serif; padding-bottom: 4px; }
+  #beep-back:focus-visible, .btn:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+  .wordmark { font-weight: 900; letter-spacing: .2em; text-transform: uppercase; font-size: 1.05rem; }
+  h1 { margin: 0; font-size: 1.6rem; line-height: 1.2; }
+  .card { border: 2px solid var(--line); border-radius: 16px; padding: 18px; display: grid; gap: 14px; background: #0e0e0e; }
+  .label { font-size: .9375rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  p { margin: 0; }
+  .muted { color: var(--muted); }
+  ul { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; }
+  .btn { appearance: none; display: flex; align-items: center; justify-content: center; width: 100%; min-height: 56px; padding: 12px 18px; border-radius: 14px;
+    border: 3px solid var(--accent); background: var(--accent); color: #000; font-family: inherit; font-weight: 900; font-size: 1.0625rem; line-height: 1; letter-spacing: .08em; text-transform: uppercase; text-decoration: none; cursor: pointer; }
+  .btn.ghost { background: transparent; color: #fff; border-color: #fff; }
+  input { width: 100%; min-height: 56px; padding: 12px 14px; border-radius: 14px; border: 3px solid var(--line); background: #000; color: #fff; font: inherit; }
+  input:focus { border-color: var(--accent); outline: none; }
+  .err { color: #ff6b5e; font-weight: 700; }
+  .legal { font-size: .875rem; color: var(--muted); text-align: center; }
+  a { color: var(--accent); }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <a id="beep-back" href="index.html" aria-label="Back to deeley.org">&#8249;</a>
+    <span class="wordmark">Torrent Box</span>
+  </header>
+
+  <h1>Your own download box, in your pocket.</h1>
+  <p class="muted">Upload a <strong>.torrent</strong> file or paste a magnet link on your iPhone. A qBittorrent engine on <strong>your own server</strong> does the downloading, and when it finishes one big button saves the file to the Files app.</p>
+
+  <section class="card" id="open" aria-labelledby="open-h">
+    <h2 class="label" id="open-h">Open your Torrent Box</h2>
+    <p class="muted" id="open-help">Torrent Box is self-hosted, so it lives at an address you choose when you set it up. Enter it once and this page will remember it on this device.</p>
+    <form id="form" class="card" style="padding:0;border:0;background:none" novalidate>
+      <label for="url" class="label">Address of your server</label>
+      <input id="url" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://torrents.example.com">
+      <p class="err hidden" id="err" role="alert"></p>
+      <button class="btn" type="submit" id="save">Save and open</button>
+    </form>
+    <div id="saved" class="hidden" style="display:grid;gap:12px">
+      <a class="btn" id="go" href="#">Open Torrent Box</a>
+      <button class="btn ghost" type="button" id="change">Change address</button>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="setup-h">
+    <h2 class="label" id="setup-h">Set up your own</h2>
+    <ul>
+      <li>One small Linux server (Ubuntu), a domain name and Docker.</li>
+      <li>Caddy gives it HTTPS automatically; qBittorrent is never exposed to the internet.</li>
+      <li>Downloads delete themselves after a few days, oldest first when space runs low.</li>
+      <li>Install it on your iPhone from Safari: <em>Share › Add to Home Screen</em>.</li>
+    </ul>
+    <a class="btn ghost" href="https://github.com/alexdeeley/Beep/blob/main/torrent-box/DEPLOY.md" target="_blank" rel="noopener noreferrer">Step-by-step setup guide</a>
+    <a class="btn ghost" href="https://github.com/alexdeeley/Beep/tree/main/torrent-box" target="_blank" rel="noopener noreferrer">View the source</a>
+  </section>
+
+  <p class="legal">Only download content you have permission to obtain. Torrent Box has no search or discovery of torrents.</p>
+</main>
+
+<script>
+(function () {
+  var KEY = 'torrentbox_url';
+  var form = document.getElementById('form'), saved = document.getElementById('saved'), input = document.getElementById('url');
+  var err = document.getElementById('err'), go = document.getElementById('go'), help = document.getElementById('open-help');
+
+  function clean(raw) {
+    try {
+      var u = new URL(String(raw).trim());
+      if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+      return u.origin + (u.pathname === '/' ? '' : u.pathname.replace(/\/+$/, ''));
+    } catch (e) { return null; }
+  }
+  function read() { try { return clean(localStorage.getItem(KEY) || ''); } catch (e) { return null; } }
+  function show(url) {
+    var has = !!url;
+    form.classList.toggle('hidden', has);
+    saved.classList.toggle('hidden', !has);
+    saved.style.display = has ? 'grid' : 'none';
+    help.textContent = has ? 'Opens ' + new URL(url).host + ' (remembered on this device only).' : help.textContent;
+    if (has) go.href = url;
+  }
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var url = clean(input.value);
+    if (!url) { err.textContent = 'Enter the full address, starting with https://'; err.classList.remove('hidden'); input.setAttribute('aria-invalid', 'true'); return; }
+    err.classList.add('hidden'); input.removeAttribute('aria-invalid');
+    try { localStorage.setItem(KEY, url); } catch (x) {}
+    window.location.href = url;
+  });
+  document.getElementById('change').addEventListener('click', function () {
+    try { localStorage.removeItem(KEY); } catch (x) {}
+    input.value = read() || ''; show(null); input.focus();
+  });
+  show(read());
+})();
+</script>
+</body>
+</html>
