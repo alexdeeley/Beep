@@ -140,7 +140,8 @@ test.describe('finished downloads and saving the file', () => {
     await expect(card.getByText(/Deletes in 3 days/)).toBeVisible();
     const save = card.getByRole('button', { name: /Save file to iPhone/i });
     const [download] = await Promise.all([page.waitForEvent('download'), save.click()]);
-    expect(download.suggestedFilename()).toBe('Ünïcode Film.mkv');
+    // the non-ASCII name arrives intact (some WebKit builds turn spaces into underscores in the suggested name; that is the browser's rule, not the server's)
+    expect(download.suggestedFilename()).toMatch(/^Ünïcode[ _]Film\.mkv$/);
     const path = await download.path();
     expect((await import('node:fs')).statSync(path).size).toBe(250_000);
     await expect(card.getByRole('link', { name: 'Open in Safari' })).toHaveAttribute('href', /\/dl\//);
