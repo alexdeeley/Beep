@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000000">
+<title>WORLDVIEW</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5/dist/maplibre-gl.css">
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5/dist/maplibre-gl.js"></script>
+<style>
+:root{
+  --bg:#000;--fg:#fff;
+  --st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);
+  --sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);
+  --font:-apple-system,"Helvetica Neue",Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+body.noir{--bg:#fff;--fg:#000}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);overflow:hidden;
+  font-family:var(--font);-webkit-tap-highlight-color:transparent;overscroll-behavior:none;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#map{position:fixed;inset:0;background:var(--bg)}
+.ui{position:fixed;z-index:5}
+button{font-family:var(--font)}
+.btn{width:54px;height:54px;padding:0;background:var(--bg);color:var(--fg);border:3px solid var(--fg);
+  border-radius:0;display:grid;place-items:center;cursor:pointer;font-weight:900;font-size:15px;letter-spacing:.06em}
+.btn svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:2.6;stroke-linecap:square}
+.btn:active,.btn.on{background:var(--fg);color:var(--bg)}
+
+#brand{top:calc(var(--st) + 12px);left:calc(var(--sl) + 12px);background:var(--bg);border:3px solid var(--fg);padding:9px 13px 8px;pointer-events:none}
+#brand h1{margin:0;font-size:22px;line-height:1;font-weight:900;letter-spacing:.34em}
+#level{font:900 15px/1 var(--font);letter-spacing:.18em;margin-top:8px}
+#coords{font:700 12px/1.25 var(--mono);margin-top:5px;letter-spacing:.02em}
+
+#beep-back{top:calc(var(--st) + 112px);left:calc(var(--sl) + 12px);text-decoration:none;font-size:32px;font-weight:700;line-height:1;padding-bottom:4px}
+#layersBtn{top:calc(var(--st) + 12px);right:calc(var(--sr) + 12px)}
+#rail{right:calc(var(--sr) + 12px);top:calc(var(--st) + 78px);display:flex;flex-direction:column;gap:7px}
+#needle{transition:none}
+
+#bottom{left:calc(var(--sl) + 12px);right:calc(var(--sr) + 12px);bottom:calc(var(--sb) + 8px);display:flex;flex-direction:column;gap:7px}
+#searchForm{display:flex;position:relative}
+#q{flex:1;min-width:0;height:56px;border:3px solid var(--fg);border-right:0;background:var(--bg);color:var(--fg);
+  font:900 17px var(--font);letter-spacing:.1em;text-transform:uppercase;padding:0 14px;border-radius:0;outline:none;
+  -webkit-appearance:none;appearance:none;-webkit-user-select:text;user-select:text}
+#q::placeholder{color:var(--fg);opacity:1}
+#go{width:64px;height:56px;border-width:3px}
+#results{position:absolute;left:0;right:0;bottom:calc(100% + 7px);display:none;flex-direction:column;
+  background:var(--bg);border:3px solid var(--fg);max-height:46vh;overflow:auto}
+#results.show{display:flex}
+.res{all:unset;display:block;padding:12px 14px;border-bottom:3px solid var(--fg);cursor:pointer;color:var(--fg)}
+.res:last-child{border-bottom:0}
+.res:active{background:var(--fg);color:var(--bg)}
+.res b{display:block;font:900 17px/1.15 var(--font);letter-spacing:.06em;text-transform:uppercase}
+.res span{display:block;font:700 12px/1.3 var(--font);margin-top:4px;letter-spacing:.04em;text-transform:uppercase}
+.msg{padding:14px;font:900 14px var(--font);letter-spacing:.12em}
+#attrib{font:800 9.5px/1.35 var(--font);letter-spacing:.05em;text-transform:uppercase;background:var(--bg);color:var(--fg);
+  padding:3px 7px;align-self:flex-start;max-width:100%}
+#attrib a{color:inherit;text-decoration:none}
+
+#card{left:calc(var(--sl) + 12px);right:calc(var(--sr) + 78px);bottom:calc(var(--sb) + 120px);background:var(--bg);
+  border:3px solid var(--fg);padding:12px 48px 12px 14px;display:none;max-width:440px}
+#card.show{display:block}
+#cardKind{font:900 12px var(--font);letter-spacing:.2em}
+#cardTitle{font:900 24px/1.08 var(--font);letter-spacing:.04em;text-transform:uppercase;margin-top:6px;word-break:break-word}
+#cardDetail{font:800 14px/1.3 var(--font);letter-spacing:.06em;text-transform:uppercase;margin-top:6px}
+#cardDetail:empty{display:none}
+#cardCoords{font:700 12px var(--mono);margin-top:7px}
+#cardClose{position:absolute;top:-3px;right:-3px;width:44px;height:44px;font-size:22px}
+
+#sheet{top:calc(var(--st) + 78px);right:calc(var(--sr) + 78px);width:min(330px,calc(100vw - 102px));
+  max-height:calc(100% - var(--st) - var(--sb) - 220px);overflow:auto;background:var(--bg);border:3px solid var(--fg);
+  padding:14px;display:none}
+#sheet.show{display:block}
+#sheet h2{margin:0 0 9px;font:900 13px var(--font);letter-spacing:.24em}
+#sheet h2:not(:first-child){margin-top:18px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.tog{height:46px;border:3px solid var(--fg);background:var(--bg);color:var(--fg);font:900 13px var(--font);letter-spacing:.1em;cursor:pointer;border-radius:0;padding:0}
+.tog.on{background:var(--fg);color:var(--bg)}
+.slide{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;margin-top:12px}
+.slide label{font:900 12px var(--font);letter-spacing:.16em}
+.slide output{font:800 13px var(--mono)}
+.slide input{grid-column:1/-1}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:30px;background:transparent;margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:4px;background:var(--fg)}
+input[type=range]::-moz-range-track{height:4px;background:var(--fg)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-11px;background:var(--bg);border:4px solid var(--fg);border-radius:0}
+input[type=range]::-moz-range-thumb{width:20px;height:20px;background:var(--bg);border:4px solid var(--fg);border-radius:0}
+
+#flight{display:none;gap:7px}
+body.flying #flight{display:flex}
+body.flying #searchForm,body.flying #rail,body.flying #card{display:none!important}
+#flight .btn{flex:1;width:auto;min-width:0;height:60px;font-size:13px}
+#spd{flex:1.4!important}
+
+#hint{top:calc(var(--st) + 178px);left:calc(var(--sl) + 12px);background:var(--fg);color:var(--bg);padding:9px 12px;
+  font:900 12px/1.4 var(--font);letter-spacing:.14em;max-width:270px;transition:opacity .8s;pointer-events:none}
+#hint.gone{opacity:0}
+
+.pin{width:24px;height:24px;border:4px solid #000;box-shadow:0 0 0 3px #fff,inset 0 0 0 3px #fff;background:transparent;pointer-events:none}
+#fail{position:fixed;inset:0;display:grid;place-items:center;background:#000;color:#fff;z-index:20;padding:30px;text-align:center;
+  font:900 18px/1.5 var(--font);letter-spacing:.12em}
+#fail[hidden]{display:none}
+.maplibregl-canvas{outline:none}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div id="brand" class="ui">
+  <h1>WORLDVIEW</h1>
+  <div id="level">GLOBE</div>
+  <div id="coords">—</div>
+</div>
+
+<a id="beep-back" class="ui btn" href="index.html" aria-label="Back to deeley.org">&#8249;</a>
+
+<button id="layersBtn" class="ui btn" aria-label="Layers and settings">
+  <svg viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5-10-5Z"/><path d="m2 13 10 5 10-5"/><path d="m2 18 10 5 10-5" opacity="0"/></svg>
+</button>
+
+<div id="rail" class="ui">
+  <button class="btn" id="zin" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg></button>
+  <button class="btn" id="zout" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M4 12h16"/></svg></button>
+  <button class="btn on" id="iso" aria-label="Isometric camera">ISO</button>
+  <button class="btn" id="north" aria-label="Reset north"><svg id="needle" viewBox="0 0 24 24"><path d="M12 2 7 13h10L12 2Z" fill="currentColor"/><path d="M7 13l5 9 5-9"/></svg></button>
+  <button class="btn" id="globe" aria-label="Globe view"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></svg></button>
+  <button class="btn" id="locate" aria-label="My location"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5"/></svg></button>
+  <button class="btn" id="fly" aria-label="Flight mode"><svg viewBox="0 0 24 24"><path d="M12 2v20M3 12l9-4 9 4M8 20l4-2 4 2"/></svg></button>
+</div>
+
+<div id="sheet" class="ui">
+  <h2>LAYERS</h2>
+  <div class="grid">
+    <button class="tog" data-g="road">ROADS</button>
+    <button class="tog" data-g="bldg">BUILDINGS</button>
+    <button class="tog" data-g="label">LABELS</button>
+    <button class="tog" data-g="water">WATER</button>
+    <button class="tog" data-g="terrain">3D TERRAIN</button>
+    <button class="tog" data-g="hill">RELIEF</button>
+  </div>
+  <h2>THEME</h2>
+  <div class="grid">
+    <button class="tog" data-theme="model">MODEL</button>
+    <button class="tog" data-theme="noir">NOIR</button>
+  </div>
+  <h2>LIGHT</h2>
+  <div class="slide"><label for="sunAz">SUN DIRECTION</label><output id="sunAzO"></output><input type="range" id="sunAz" min="0" max="359" step="1"></div>
+  <div class="slide"><label for="sunAlt">SUN HEIGHT</label><output id="sunAltO"></output><input type="range" id="sunAlt" min="5" max="85" step="1"></div>
+  <div class="slide"><label for="exag">TERRAIN SCALE</label><output id="exagO"></output><input type="range" id="exag" min="0.5" max="3" step="0.1"></div>
+</div>
+
+<div id="card" class="ui">
+  <div id="cardKind"></div>
+  <div id="cardTitle"></div>
+  <div id="cardDetail"></div>
+  <div id="cardCoords"></div>
+  <button id="cardClose" class="btn" aria-label="Close">×</button>
+</div>
+
+<div id="hint" class="ui">DRAG TO MOVE · PINCH TO ZOOM<br>TWO FINGERS TO TILT &amp; TURN<br>TAP ANYTHING TO IDENTIFY</div>
+
+<div id="bottom" class="ui">
+  <form id="searchForm" autocomplete="off">
+    <div id="results"></div>
+    <input id="q" type="search" placeholder="SEARCH THE WORLD" enterkeyhint="search" autocapitalize="characters" spellcheck="false">
+    <button id="go" class="btn" type="submit" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg></button>
+  </form>
+  <div id="flight">
+    <button class="btn" id="fLeft" aria-label="Turn left">◀</button>
+    <button class="btn" id="fDown" aria-label="Lower">ALT−</button>
+    <button class="btn" id="spd" aria-label="Speed">SPD 3</button>
+    <button class="btn" id="fUp" aria-label="Higher">ALT+</button>
+    <button class="btn" id="fRight" aria-label="Turn right">▶</button>
+    <button class="btn" id="fExit" aria-label="Exit flight">✕</button>
+  </div>
+  <div id="attrib">
+    © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> ·
+    <a href="https://openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> ·
+    <a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> ·
+    Terrain <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Mapzen / AWS</a> ·
+    Search <a href="https://nominatim.org/" target="_blank" rel="noopener">Nominatim</a> ·
+    <a href="https://maplibre.org/" target="_blank" rel="noopener">MapLibre</a>
+  </div>
+</div>
+
+<div id="fail" hidden>COULDN'T START THE MAP.<br>CHECK YOUR CONNECTION<br>(OR WEBGL SUPPORT) AND RELOAD.</div>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+if (!window.maplibregl) { $('fail').hidden = false; return; }
+
+/* ---------- state ---------- */
+const ISO_PITCH = 54.7356;   // true isometric: camera 35.26° above the ground
+const ISO_BEARING = 45;
+const S = {
+  theme: 'model',
+  vis: { road: true, bldg: true, label: true, water: true, hill: true },
+  terrain: true, exag: 1.4, sunAz: 315, sunAlt: 35,
+  autoCam: true, flying: false
+};
+try {
+  const saved = JSON.parse(localStorage.getItem('worldview') || '{}');
+  ['theme','terrain','exag','sunAz','sunAlt'].forEach(k => { if (k in saved) S[k] = saved[k]; });
+  if (saved.vis) Object.assign(S.vis, saved.vis);
+} catch (e) {}
+const save = () => { try { localStorage.setItem('worldview', JSON.stringify({theme:S.theme, vis:S.vis, terrain:S.terrain, exag:S.exag, sunAz:S.sunAz, sunAlt:S.sunAlt})); } catch (e) {} };
+
+/* ---------- palette ---------- */
+const PAL = {
+  // white paper model of Earth floating in black space
+  model: { space:'#000000', land:'#ffffff', water:'#000000', ink:'#000000', bldg:'#ffffff', bldgLine:'#000000', hlEx:0.6 },
+  // inverted: black land, white seas, white buildings
+  noir:  { space:'#ffffff', land:'#000000', water:'#ffffff', ink:'#ffffff', bldg:'#ffffff', bldgLine:'#ffffff', hlEx:0.5 }
+};
+const TERR = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
+const NAME = ['coalesce', ['get','name:en'], ['get','name:latin'], ['get','name']];
+const lin = (...s) => ['interpolate', ['linear'], ['zoom'], ...s];
+const exp = (...s) => ['interpolate', ['exponential', 1.6], ['zoom'], ...s];
+const GROUP_PREFIX = { road:'road-', bldg:'bldg-', label:'label-', water:'water-', hill:'hill-' };
+const visOf = g => ({ visibility: S.vis[g] ? 'visible' : 'none' });
+
+/* ---------- style ---------- */
+function buildStyle() {
+  const P = PAL[S.theme];
+  const notTunnel = ['!=', ['get','brunnel'], 'tunnel'];
+  const road = (id, classes, minzoom, widths, paint = {}, tunnel = false) => ({
+    id: 'road-' + id, type: 'line', source: 'omt', 'source-layer': 'transportation', minzoom,
+    filter: ['all', ['match', ['get','class'], classes, true, false], tunnel ? ['==', ['get','brunnel'], 'tunnel'] : notTunnel],
+    layout: { ...visOf('road'), 'line-cap': tunnel ? 'butt' : 'round', 'line-join': 'round' },
+    paint: { 'line-color': P.ink, 'line-width': exp(...widths), ...paint }
+  });
+  const halo = { 'text-color': P.ink, 'text-halo-color': P.land, 'text-halo-width': 2.6 };
+  const place = (id, classes, minzoom, maxzoom, size, extra = {}) => ({
+    id: 'label-' + id, type: 'symbol', source: 'omt', 'source-layer': 'place', minzoom, maxzoom,
+    filter: ['match', ['get','class'], classes, true, false],
+    layout: { ...visOf('label'), 'text-field': ['upcase', NAME], 'text-font': ['Noto Sans Bold'], 'text-size': size,
+      'text-letter-spacing': 0.12, 'text-max-width': 8, 'text-padding': 4,
+      'symbol-sort-key': ['coalesce', ['get','rank'], 99], ...extra },
+    paint: { ...halo }
+  });
+
+  const layers = [
+    { id: 'bg', type: 'background', paint: { 'background-color': P.land } },
+    { id: 'hill-shade', type: 'hillshade', source: 'hs', layout: visOf('hill'),
+      paint: { 'hillshade-exaggeration': P.hlEx, 'hillshade-shadow-color': '#000000', 'hillshade-highlight-color': '#ffffff',
+        'hillshade-accent-color': '#000000', 'hillshade-illumination-direction': S.sunAz, 'hillshade-illumination-anchor': 'map' } },
+    { id: 'water-fill', type: 'fill', source: 'omt', 'source-layer': 'water', filter: notTunnel, layout: visOf('water'),
+      paint: { 'fill-color': P.water } },
+    { id: 'water-way', type: 'line', source: 'omt', 'source-layer': 'waterway', minzoom: 6, filter: notTunnel,
+      layout: { ...visOf('water'), 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': P.water, 'line-width': exp(6, 0.6, 10, 1.5, 14, 3.5, 18, 12) } },
+
+    { id: 'bound-state', type: 'line', source: 'omt', 'source-layer': 'boundary', minzoom: 3,
+      filter: ['all', ['==', ['get','admin_level'], 4], ['!=', ['get','maritime'], 1]],
+      layout: { 'line-join': 'round' }, paint: { 'line-color': P.ink, 'line-width': lin(3, 0.7, 10, 1.6), 'line-dasharray': [3, 2] } },
+    { id: 'bound-country', type: 'line', source: 'omt', 'source-layer': 'boundary',
+      filter: ['all', ['==', ['get','admin_level'], 2], ['!=', ['get','maritime'], 1]],
+      layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': P.ink, 'line-width': lin(1, 0.9, 5, 1.8, 10, 3) } },
+
+    { id: 'road-runway', type: 'line', source: 'omt', 'source-layer': 'aeroway', minzoom: 10,
+      filter: ['all', ['==', ['geometry-type'], 'LineString'], ['match', ['get','class'], ['runway','taxiway'], true, false]],
+      layout: { ...visOf('road'), 'line-cap': 'butt' },
+      paint: { 'line-color': P.ink, 'line-width': exp(10, 1, 13, 5, 16, 30, 18, 90) } },
+    road('tunnel', ['motorway','trunk','primary','secondary','tertiary','minor'], 12, [12, 0.8, 16, 4, 18, 10], { 'line-dasharray': [1.2, 1] }, true),
+    road('path', ['path','track'], 14, [14, 0.9, 18, 3], { 'line-dasharray': [1.5, 1.5] }),
+    road('rail', ['rail','transit'], 9, [9, 0.6, 14, 1.8, 18, 4.5], { 'line-dasharray': [2.5, 1.5] }),
+    road('minor', ['minor','service'], 12, [12, 0.6, 14, 1.8, 16, 5, 18, 14]),
+    road('mid', ['secondary','tertiary'], 8, [8, 0.5, 12, 1.8, 14, 3.5, 16, 8, 18, 20]),
+    road('primary', ['primary'], 6, [6, 0.5, 10, 1.5, 14, 4.5, 16, 10, 18, 24]),
+    road('major', ['motorway','trunk'], 4, [4, 0.7, 8, 1.6, 12, 3.5, 14, 6, 16, 13, 18, 30]),
+
+    { id: 'bldg-line', type: 'line', source: 'omt', 'source-layer': 'building', minzoom: 14, layout: visOf('bldg'),
+      paint: { 'line-color': P.bldgLine, 'line-width': lin(14, 0.6, 18, 2) } },
+    { id: 'bldg-3d', type: 'fill-extrusion', source: 'omt', 'source-layer': 'building', minzoom: 13,
+      filter: ['!=', ['get','hide_3d'], true], layout: visOf('bldg'),
+      paint: {
+        'fill-extrusion-color': P.bldg,
+        'fill-extrusion-height': lin(13, 0, 14.2, ['coalesce', ['get','render_height'], 6]),
+        'fill-extrusion-base': lin(13, 0, 14.2, ['coalesce', ['get','render_min_height'], 0]),
+        'fill-extrusion-opacity': 1, 'fill-extrusion-vertical-gradient': true } },
+
+    { id: 'label-road', type: 'symbol', source: 'omt', 'source-layer': 'transportation_name', minzoom: 13,
+      layout: { ...visOf('label'), 'symbol-placement': 'line', 'text-field': ['upcase', NAME], 'text-font': ['Noto Sans Bold'],
+        'text-size': lin(13, 11, 17, 15), 'text-letter-spacing': 0.1, 'text-padding': 6 },
+      paint: { 'text-color': P.land, 'text-halo-color': P.ink, 'text-halo-width': 2.2 } },
+    { id: 'label-water-line', type: 'symbol', source: 'omt', 'source-layer': 'water_name',
+      filter: ['==', ['geometry-type'], 'LineString'],
+      layout: { ...visOf('label'), 'symbol-placement': 'line', 'text-field': ['upcase', NAME], 'text-font': ['Noto Sans Italic'],
+        'text-size': 14, 'text-letter-spacing': 0.25 },
+      paint: { 'text-color': P.land, 'text-halo-color': P.water, 'text-halo-width': 2.2 } },
+    { id: 'label-water', type: 'symbol', source: 'omt', 'source-layer': 'water_name',
+      filter: ['==', ['geometry-type'], 'Point'],
+      layout: { ...visOf('label'), 'text-field': ['upcase', NAME], 'text-font': ['Noto Sans Italic'],
+        'text-size': lin(1, 11, 6, 16, 12, 15), 'text-letter-spacing': 0.3, 'text-max-width': 7 },
+      paint: { 'text-color': P.land, 'text-halo-color': P.water, 'text-halo-width': 2.2 } },
+    { id: 'label-peak-dot', type: 'circle', source: 'omt', 'source-layer': 'mountain_peak', minzoom: 9,
+      filter: ['match', ['get','class'], ['peak','volcano'], true, false], layout: visOf('label'),
+      paint: { 'circle-radius': 4.5, 'circle-color': P.ink, 'circle-stroke-color': P.land, 'circle-stroke-width': 2.5 } },
+    { id: 'label-peak', type: 'symbol', source: 'omt', 'source-layer': 'mountain_peak', minzoom: 9,
+      filter: ['match', ['get','class'], ['peak','volcano'], true, false],
+      layout: { ...visOf('label'), 'text-field': ['case', ['has','ele'],
+          ['concat', ['upcase', NAME], '\n', ['to-string', ['get','ele']], ' M'], ['upcase', NAME]],
+        'text-font': ['Noto Sans Bold'], 'text-size': 13, 'text-anchor': 'top', 'text-offset': [0, 0.8],
+        'text-letter-spacing': 0.08, 'symbol-sort-key': ['coalesce', ['get','rank'], 99] },
+      paint: { ...halo } },
+    place('hood', ['neighbourhood','quarter','hamlet'], 13.5, 24, lin(13.5, 11, 17, 14)),
+    place('village', ['village','suburb'], 11, 24, lin(11, 11, 16, 16)),
+    place('town', ['town'], 8, 24, lin(8, 11, 12, 15, 16, 20)),
+    place('city', ['city'], 3, 16, lin(3, 11, 6, 14, 9, 18, 12, 23, 15, 27)),
+    place('state', ['state','province'], 4, 8, lin(4, 11, 8, 14), { 'text-font': ['Noto Sans Italic'], 'text-letter-spacing': 0.22 }),
+    place('country', ['country'], 1.5, 7, lin(2, 12, 4, 17, 6, 22), { 'text-letter-spacing': 0.18 }),
+    place('continent', ['continent'], 0, 2.6, 17, { 'text-letter-spacing': 0.45 })
+  ];
+
+  const style = {
+    version: 8,
+    name: 'WORLDVIEW ' + S.theme,
+    glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+    sources: {
+      omt: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' },
+      dem: { type: 'raster-dem', tiles: [TERR], tileSize: 256, maxzoom: 14, encoding: 'terrarium' },
+      hs:  { type: 'raster-dem', tiles: [TERR], tileSize: 256, maxzoom: 14, encoding: 'terrarium' }
+    },
+    projection: { type: 'globe' },
+    sky: { 'sky-color': P.space, 'horizon-color': P.space, 'fog-color': P.space,
+      'sky-horizon-blend': 0.5, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.85, 'atmosphere-blend': 0 },
+    light: { anchor: 'map', position: [1.5, S.sunAz, 90 - S.sunAlt], color: '#ffffff', intensity: 0.6 },
+    layers
+  };
+  if (S.terrain) style.terrain = { source: 'dem', exaggeration: S.exag };
+  return style;
+}
+
+/* ---------- map ---------- */
+let map;
+try {
+  map = new maplibregl.Map({
+    container: 'map', style: buildStyle(),
+    center: [-40, 28], zoom: 1.6, pitch: 0, bearing: 0,
+    maxZoom: 19, maxPitch: 85, hash: true, attributionControl: false,
+    fadeDuration: 150, dragRotate: true, touchPitch: true
+  });
+} catch (e) { console.error(e); $('fail').hidden = false; return; }
+map.on('error', e => { if (e && e.error) console.warn(e.error.message || e.error); });
+
+function setFov(deg) {
+  try {
+    if (typeof map.setVerticalFieldOfView === 'function' && typeof map.getVerticalFieldOfView === 'function') {
+      const cur = map.getVerticalFieldOfView();
+      if (cur > 3) map.setVerticalFieldOfView(deg);   // only if the API speaks degrees
+    }
+  } catch (e) {}
+}
+
+/* ---------- camera: globe → isometric miniature ---------- */
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const easeInOut = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+function targetPitch(z) { const t = clamp((z - 4) / 8, 0, 1); return ISO_PITCH * t * t * (3 - 2 * t); }
+function camFor(z) {
+  if (!S.autoCam) return {};
+  const p = map.getPitch(), b = map.getBearing(), tp = targetPitch(z);
+  let tb = b;
+  if (tp > 25 && p < 20 && Math.abs(b) < 1) tb = ISO_BEARING;
+  if (z < 4) tb = 0;
+  return { pitch: tp, bearing: tb };
+}
+function settleCamera() {
+  const c = camFor(map.getZoom());
+  if (c.pitch === undefined) return;
+  if (Math.abs(c.pitch - map.getPitch()) < 1.5 && Math.abs(c.bearing - map.getBearing()) < 0.5) return;
+  map.easeTo({ ...c, duration: 900, easing: easeInOut }, { auto: true });
+}
+function setAuto(v) { S.autoCam = v; $('iso').classList.toggle('on', v); }
+
+map.on('zoomend', e => { if (e.auto || !S.autoCam || S.flying) return; settleCamera(); });
+['pitchstart', 'rotatestart'].forEach(ev => map.on(ev, e => { if (e.originalEvent && !S.flying) setAuto(false); }));
+
+/* ---------- HUD ---------- */
+const LEVELS = [[3,'GLOBE'],[5,'CONTINENT'],[8,'REGION'],[11,'METRO'],[14,'CITY'],[16.5,'DISTRICT'],[99,'STREET']];
+const fmt = (v, p, n) => Math.abs(v).toFixed(4) + '°' + (v >= 0 ? p : n);
+let hudQueued = false;
+function hud() {
+  hudQueued = false;
+  const z = map.getZoom(), c = map.getCenter();
+  $('level').textContent = LEVELS.find(l => z < l[0])[1] + ' · Z' + z.toFixed(1);
+  $('coords').textContent = fmt(c.lat, 'N', 'S') + '  ' + fmt(c.lng, 'E', 'W');
+  $('needle').style.transform = `rotate(${-map.getBearing()}deg)`;
+}
+map.on('move', () => { if (!hudQueued) { hudQueued = true; requestAnimationFrame(hud); } });
+
+/* ---------- interaction tracking + idle spin ---------- */
+let pointers = 0, spinning = !location.hash || location.hash.length < 4, spinLast = 0;
+function stopSpin() { spinning = false; }
+const cont = map.getCanvasContainer();
+cont.addEventListener('pointerdown', () => { pointers++; stopSpin(); hideHint(); }, { capture: true, passive: true });
+window.addEventListener('pointerup', () => { pointers = Math.max(0, pointers - 1); }, { passive: true });
+window.addEventListener('pointercancel', () => { pointers = Math.max(0, pointers - 1); }, { passive: true });
+cont.addEventListener('wheel', () => { stopSpin(); hideHint(); }, { capture: true, passive: true });
+function spin(now) {
+  if (!spinning) return;
+  const dt = spinLast ? Math.min(0.05, (now - spinLast) / 1000) : 0; spinLast = now;
+  if (map.getZoom() < 3 && !map.isEasing() && pointers === 0) {
+    const c = map.getCenter();
+    map.jumpTo({ center: [c.lng + 5 * dt, c.lat] });
+  }
+  requestAnimationFrame(spin);
+}
+let hintT;
+function hideHint() { $('hint').classList.add('gone'); clearTimeout(hintT); }
+
+map.on('load', () => {
+  setFov(30);
+  hud();
+  requestAnimationFrame(spin);
+  hintT = setTimeout(hideHint, 7000);
+});
+
+/* ---------- rail buttons ---------- */
+function zoomBy(d) {
+  stopSpin();
+  const z = clamp(map.getZoom() + d, 0, 19);
+  map.easeTo({ zoom: z, ...camFor(z), duration: 550, easing: easeInOut }, { auto: true });
+}
+$('zin').onclick = () => zoomBy(1);
+$('zout').onclick = () => zoomBy(-1);
+$('iso').onclick = () => {
+  stopSpin(); setAuto(true);
+  const z = map.getZoom();
+  if (z < 9) map.flyTo({ zoom: 15.5, pitch: ISO_PITCH, bearing: ISO_BEARING, speed: 1.1, curve: 1.5, essential: true }, { auto: true });
+  else map.easeTo({ pitch: targetPitch(z), bearing: ISO_BEARING, duration: 1100, easing: easeInOut }, { auto: true });
+};
+$('north').onclick = () => map.easeTo({ bearing: 0, duration: 700 }, { auto: true });
+$('globe').onclick = () => {
+  stopSpin(); setAuto(true); closeCard();
+  map.flyTo({ zoom: 1.6, pitch: 0, bearing: 0, speed: 1.3, curve: 1.4, essential: true }, { auto: true });
+};
+$('locate').onclick = () => {
+  if (!navigator.geolocation) return toast('LOCATION UNAVAILABLE');
+  stopSpin(); toast('LOCATING…');
+  navigator.geolocation.getCurrentPosition(p => {
+    const ll = [p.coords.longitude, p.coords.latitude];
+    setAuto(true);
+    map.flyTo({ center: ll, zoom: 16.5, ...camForAuto(16.5), speed: 1.2, curve: 1.6, essential: true }, { auto: true });
+    showCard('YOU ARE HERE', 'MY LOCATION', `± ${Math.round(p.coords.accuracy)} M`, { lng: ll[0], lat: ll[1] });
+  }, () => toast('LOCATION DENIED'), { enableHighAccuracy: true, timeout: 12000 });
+};
+function camForAuto(z) {
+  const p = map.getPitch(), b = map.getBearing(), tp = targetPitch(z);
+  return { pitch: tp, bearing: tp > 25 ? (p > 25 ? b : ISO_BEARING) : 0 };
+}
+
+/* ---------- toast (reuses the hint box) ---------- */
+function toast(t) {
+  const h = $('hint'); h.textContent = t; h.classList.remove('gone');
+  clearTimeout(hintT); hintT = setTimeout(hideHint, 2200);
+}
+
+/* ---------- layers sheet ---------- */
+const sheet = $('sheet');
+$('layersBtn').onclick = () => { sheet.classList.toggle('show'); $('layersBtn').classList.toggle('on', sheet.classList.contains('show')); };
+function syncSheet() {
+  sheet.querySelectorAll('[data-g]').forEach(b => {
+    const g = b.dataset.g; b.classList.toggle('on', g === 'terrain' ? S.terrain : S.vis[g]);
+  });
+  sheet.querySelectorAll('[data-theme]').forEach(b => b.classList.toggle('on', b.dataset.theme === S.theme));
+  $('sunAz').value = S.sunAz; $('sunAzO').textContent = S.sunAz + '°';
+  $('sunAlt').value = S.sunAlt; $('sunAltO').textContent = S.sunAlt + '°';
+  $('exag').value = S.exag; $('exagO').textContent = '×' + Number(S.exag).toFixed(1);
+  document.body.classList.toggle('noir', S.theme === 'noir');
+  document.querySelector('meta[name=theme-color]').content = PAL[S.theme].space;
+}
+sheet.querySelectorAll('[data-g]').forEach(b => b.onclick = () => {
+  const g = b.dataset.g;
+  if (g === 'terrain') {
+    S.terrain = !S.terrain;
+    map.setTerrain(S.terrain ? { source: 'dem', exaggeration: S.exag } : null);
+  } else {
+    S.vis[g] = !S.vis[g];
+    const v = S.vis[g] ? 'visible' : 'none';
+    map.getStyle().layers.forEach(l => { if (l.id.startsWith(GROUP_PREFIX[g])) map.setLayoutProperty(l.id, 'visibility', v); });
+  }
+  syncSheet(); save();
+});
+sheet.querySelectorAll('[data-theme]').forEach(b => b.onclick = () => setTheme(b.dataset.theme));
+function setTheme(t) {
+  if (t === S.theme) return;
+  S.theme = t; syncSheet(); save();
+  map.setStyle(buildStyle(), { diff: true });
+}
+function setLight() {
+  map.setLight({ anchor: 'map', position: [1.5, S.sunAz, 90 - S.sunAlt], color: '#ffffff', intensity: 0.6 });
+  if (map.getLayer('hill-shade')) map.setPaintProperty('hill-shade', 'hillshade-illumination-direction', S.sunAz);
+}
+$('sunAz').oninput = e => { S.sunAz = +e.target.value; syncSheet(); setLight(); save(); };
+$('sunAlt').oninput = e => { S.sunAlt = +e.target.value; syncSheet(); setLight(); save(); };
+$('exag').oninput = e => {
+  S.exag = +e.target.value; syncSheet(); save();
+  if (S.terrain) map.setTerrain({ source: 'dem', exaggeration: S.exag });
+};
+syncSheet();
+
+/* ---------- identify card ---------- */
+const pinEl = document.createElement('div'); pinEl.className = 'pin';
+const pin = new maplibregl.Marker({ element: pinEl, pitchAlignment: 'map', rotationAlignment: 'map' });
+let cardReq = 0;
+function showCard(kind, title, detail, ll) {
+  $('cardKind').textContent = kind;
+  $('cardTitle').textContent = title;
+  $('cardDetail').textContent = detail || '';
+  $('cardCoords').textContent = fmt(ll.lat, 'N', 'S') + '  ' + fmt(ll.lng, 'E', 'W');
+  $('card').classList.add('show');
+  pin.setLngLat([ll.lng, ll.lat]).addTo(map);
+}
+function closeCard() { $('card').classList.remove('show'); pin.remove(); cardReq++; }
+$('cardClose').onclick = closeCard;
+
+let lastNominatim = 0;
+async function nominatim(path) {
+  const wait = 1100 - (Date.now() - lastNominatim);   // respect the 1 req/sec usage policy
+  if (wait > 0) await new Promise(r => setTimeout(r, wait));
+  lastNominatim = Date.now();
+  const r = await fetch('https://nominatim.openstreetmap.org/' + path + (path.includes('?') ? '&' : '?') + 'format=jsonv2&accept-language=en');
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+
+const RANK = id => id.startsWith('label-') ? 0 : id === 'bldg-3d' ? 1 : id.startsWith('road-') ? 2 : id.startsWith('water-') ? 3 : id.startsWith('bound-') ? 4 : 9;
+const nameOf = p => p['name:en'] || p['name:latin'] || p.name || '';
+const up = s => String(s || '').replace(/_/g, ' ').toUpperCase();
+
+map.on('click', e => {
+  if (S.flying) return;
+  sheet.classList.remove('show'); $('layersBtn').classList.remove('on');
+  $('results').classList.remove('show');
+  const fs = map.queryRenderedFeatures(e.point).filter(f => RANK(f.layer.id) < 9).sort((a, b) => RANK(a.layer.id) - RANK(b.layer.id));
+  const f = fs[0], ll = e.lngLat;
+  let kind = 'LAND', title = '', detail = '', zoomParam = 14;
+  if (f) {
+    const p = f.properties, id = f.layer.id;
+    title = nameOf(p);
+    if (id.startsWith('label-peak')) { kind = up(p.class || 'peak'); if (p.ele) detail = Number(p.ele).toLocaleString() + ' M ELEVATION'; }
+    else if (id.startsWith('label-water')) kind = 'WATER';
+    else if (id === 'label-road') kind = 'ROAD';
+    else if (id.startsWith('label-')) kind = up(p.class || 'place');
+    else if (id === 'bldg-3d') {
+      kind = 'BUILDING';
+      const h = p.render_height; if (h) detail = `≈ ${Math.round(h)} M TALL` + (h > 3 ? ` · ≈ ${Math.max(1, Math.round(h / 3.2))} FLOORS` : '');
+      zoomParam = 18;
+    }
+    else if (id.startsWith('road-')) { kind = id === 'road-runway' ? 'AIRFIELD · ' + up(p.class) : 'ROAD · ' + up(p.class); zoomParam = 17; }
+    else if (id.startsWith('water-')) { kind = 'WATER · ' + up(p.class); zoomParam = 10; }
+    else if (id.startsWith('bound-')) { kind = 'BORDER'; zoomParam = 5; }
+  } else zoomParam = map.getZoom() < 6 ? 5 : map.getZoom() < 10 ? 10 : 14;
+
+  showCard(kind, title || '…', detail, ll);
+  if (title) return;
+  const req = ++cardReq;
+  nominatim(`reverse?lat=${ll.lat.toFixed(6)}&lon=${ll.lng.toFixed(6)}&zoom=${zoomParam}`).then(r => {
+    if (req !== cardReq) return;
+    if (!r || r.error) { $('cardTitle').textContent = kind === 'WATER · OCEAN' ? 'OPEN OCEAN' : 'UNNAMED'; return; }
+    const parts = (r.display_name || '').split(',').map(s => s.trim());
+    const a = r.address || {};
+    const street = a.road ? (a.house_number ? a.house_number + ' ' : '') + a.road : '';
+    $('cardTitle').textContent = r.name || street || parts[0] || 'UNNAMED';
+    const ctx = [a.city || a.town || a.village || a.county, a.state, a.country].filter(Boolean).filter(x => x !== $('cardTitle').textContent);
+    if (!$('cardDetail').textContent) $('cardDetail').textContent = ctx.join(' · ');
+    else $('cardDetail').textContent += ctx.length ? ' · ' + ctx.join(' · ') : '';
+  }).catch(() => { if (req === cardReq) $('cardTitle').textContent = 'UNNAMED'; });
+});
+
+/* ---------- search + fly-to ---------- */
+const results = $('results');
+$('searchForm').onsubmit = async e => {
+  e.preventDefault();
+  const q = $('q').value.trim();
+  if (!q) return;
+  $('q').blur(); stopSpin(); hideHint();
+  results.innerHTML = '<div class="msg">SEARCHING…</div>'; results.classList.add('show');
+  try {
+    const js = await nominatim('search?limit=6&q=' + encodeURIComponent(q));
+    results.innerHTML = '';
+    if (!js.length) { results.innerHTML = '<div class="msg">NOTHING FOUND</div>'; return; }
+    if (js.length === 1) { results.classList.remove('show'); goTo(js[0]); return; }
+    js.forEach(r => {
+      const b = document.createElement('button'); b.className = 'res'; b.type = 'button';
+      const parts = (r.display_name || '').split(',').map(s => s.trim());
+      const nm = document.createElement('b'); nm.textContent = r.name || parts[0];
+      const sub = document.createElement('span'); sub.textContent = [up(r.type), ...parts.slice(1, 4)].filter(Boolean).join(' · ');
+      b.append(nm, sub);
+      b.onclick = () => { results.classList.remove('show'); goTo(r); };
+      results.append(b);
+    });
+  } catch (err) { results.innerHTML = '<div class="msg">SEARCH UNAVAILABLE — TRY AGAIN</div>'; }
+};
+$('q').addEventListener('focus', () => { if (results.children.length && !results.querySelector('.msg')) results.classList.add('show'); });
+
+function goTo(r) {
+  const lng = +r.lon, lat = +r.lat;
+  let z = 12;
+  try {
+    const [s, n, w, ea] = r.boundingbox.map(Number);
+    const cam = map.cameraForBounds([[w, s], [ea, n]], { padding: 70, bearing: 0 });
+    if (cam && isFinite(cam.zoom)) z = cam.zoom;
+  } catch (e) {}
+  z = clamp(z, 2, 17.3);
+  setAuto(true); closeCard();
+  map.flyTo({ center: [lng, lat], zoom: z, ...camForAuto(z), speed: 1.1, curve: 1.6, essential: true, maxDuration: 9000 }, { auto: true });
+  const parts = (r.display_name || '').split(',').map(s => s.trim());
+  const title = r.name || parts[0];
+  setTimeout(() => showCard(up(r.type || r.category || 'place'), title, parts.slice(1, 3).join(' · '), { lng, lat }), 60);
+}
+
+/* ---------- flight mode ---------- */
+const SPEEDS = [40, 90, 170, 320, 600];
+let spdIdx = 2, turn = 0, climb = 0, fRaf = 0, fLast = 0, fStart = 0;
+function startFlight() {
+  stopSpin(); closeCard(); hideHint();
+  sheet.classList.remove('show'); $('layersBtn').classList.remove('on'); results.classList.remove('show');
+  S.flying = true; setAuto(false);
+  document.body.classList.add('flying'); $('fly').classList.add('on');
+  map.keyboard.disable();
+  setFov(52);
+  const z = clamp(map.getZoom(), 12, 16);
+  map.easeTo({ zoom: z, pitch: 74, duration: 1400, easing: easeInOut }, { auto: true });
+  fStart = performance.now() + 1450;
+  fLast = 0; fRaf = requestAnimationFrame(fstep);
+}
+function fstep(now) {
+  if (!S.flying) return;
+  fRaf = requestAnimationFrame(fstep);
+  if (now < fStart) return;
+  const dt = fLast ? Math.min(0.05, (now - fLast) / 1000) : 0; fLast = now;
+  if (pointers > 0 || dt === 0) return;          // let the pilot drag/twist without fighting them
+  const c = map.getCanvas(), w = c.clientWidth, h = c.clientHeight;
+  const ahead = map.unproject([w / 2, h / 2 - SPEEDS[spdIdx] * dt]);
+  map.jumpTo({
+    center: ahead,
+    bearing: map.getBearing() + turn * 50 * dt,
+    zoom: clamp(map.getZoom() + climb * 0.7 * dt, 9.5, 17.5)
+  });
+}
+function stopFlight() {
+  if (!S.flying) return;
+  S.flying = false; cancelAnimationFrame(fRaf); turn = climb = 0;
+  document.body.classList.remove('flying'); $('fly').classList.remove('on');
+  map.keyboard.enable(); setFov(30); setAuto(true);
+  const z = map.getZoom();
+  map.easeTo({ pitch: targetPitch(z), duration: 1100, easing: easeInOut }, { auto: true });
+}
+$('fly').onclick = () => S.flying ? stopFlight() : startFlight();
+$('fExit').onclick = stopFlight;
+$('spd').onclick = () => { spdIdx = (spdIdx + 1) % SPEEDS.length; $('spd').textContent = 'SPD ' + (spdIdx + 1); };
+function hold(id, on, off) {
+  const el = $(id);
+  el.addEventListener('pointerdown', e => { e.preventDefault(); el.classList.add('on'); on(); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => el.addEventListener(ev, () => { el.classList.remove('on'); off(); }));
+}
+hold('fLeft', () => turn = -1, () => turn = 0);
+hold('fRight', () => turn = 1, () => turn = 0);
+hold('fUp', () => climb = -1, () => climb = 0);   // zooming out = gaining altitude
+hold('fDown', () => climb = 1, () => climb = 0);
+
+/* ---------- keyboard ---------- */
+const keysDown = new Set();
+window.addEventListener('keydown', e => {
+  if (e.target === $('q')) { if (e.key === 'Escape') { $('q').blur(); results.classList.remove('show'); } return; }
+  const k = e.key;
+  if (S.flying) {
+    if (k === 'ArrowLeft') turn = -1;
+    else if (k === 'ArrowRight') turn = 1;
+    else if (k === 'w' || k === 'W') climb = -1;
+    else if (k === 's' || k === 'S') climb = 1;
+    else if (k === 'ArrowUp' && !keysDown.has(k)) { spdIdx = Math.min(SPEEDS.length - 1, spdIdx + 1); $('spd').textContent = 'SPD ' + (spdIdx + 1); }
+    else if (k === 'ArrowDown' && !keysDown.has(k)) { spdIdx = Math.max(0, spdIdx - 1); $('spd').textContent = 'SPD ' + (spdIdx + 1); }
+    else if (k === 'Escape' || k === 'f' || k === 'F') stopFlight();
+    keysDown.add(k);
+    if (k.startsWith('Arrow')) e.preventDefault();
+    return;
+  }
+  if (k === '/') { e.preventDefault(); $('q').focus(); }
+  else if (k === 'i' || k === 'I') $('iso').click();
+  else if (k === 'g' || k === 'G') $('globe').click();
+  else if (k === 't' || k === 'T') setTheme(S.theme === 'model' ? 'noir' : 'model');
+  else if (k === 'f' || k === 'F') startFlight();
+  else if (k === 'Escape') { closeCard(); sheet.classList.remove('show'); $('layersBtn').classList.remove('on'); }
+});
+window.addEventListener('keyup', e => {
+  keysDown.delete(e.key);
+  if (!S.flying) return;
+  if ((e.key === 'ArrowLeft' && turn < 0) || (e.key === 'ArrowRight' && turn > 0)) turn = 0;
+  if ('wWsS'.includes(e.key)) climb = 0;
+});
+})();
+</script>
+</body>
+</html>
