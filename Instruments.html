@@ -14,14 +14,14 @@
   :root {
     color-scheme: dark;
     --bg: #000; --ink: #f2f2f5; --ink-2: #b8b8c2; --muted: #8c8c9a; --faint: #5c5c68;
-    --line: #1c1c20; --line-2: #2a2a30; --panel: #0c0c0e; --panel-2: #141418;
+    --line: #1c1c20; --line-2: #2a2a30; --inactive: #4a4a54; --panel: #0c0c0e; --panel-2: #141418;
     --tile-shadow: rgba(0, 0, 0, 0.55);
   }
   @media (prefers-color-scheme: light) {
     :root {
       color-scheme: light;
       --bg: #fff; --ink: #0c0c10; --ink-2: #3a3a44; --muted: #4a4a54; --faint: #6b6b78;
-      --line: #e2e2e8; --line-2: #c8c8d2; --panel: #f4f4f7; --panel-2: #e8e8ee;
+      --line: #e2e2e8; --line-2: #c8c8d2; --inactive: #8c8c9a; --panel: #f4f4f7; --panel-2: #e8e8ee;
       --tile-shadow: rgba(0, 0, 0, 0.25);
     }
   }
@@ -31,29 +31,45 @@
   main { max-width: 960px; margin: 0 auto; padding: 20px 20px 90px; }
   a { color: inherit; }
 
-  .topbar { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
-  .back { width: 44px; height: 44px; flex: 0 0 auto; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--panel); border: 1px solid var(--line-2); text-decoration: none; font-size: 26px; line-height: 1; padding-bottom: 3px; }
-  h1 { margin: 0; font-size: 1.6rem; font-weight: 800; letter-spacing: -0.01em; }
-  .topbar .crumb { color: var(--muted); font-weight: 700; font-size: 0.95rem; }
+  /* Same top bar and tabs as the home page. */
+  .topbar { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+  h1 { font-family: Helvetica, Arial, sans-serif; font-weight: 700; letter-spacing: -0.03em; font-size: clamp(0.95rem, 4.2vw, 2rem); color: var(--ink); margin: 0; flex: 0 0 auto; }
+  #tabs { display: flex; gap: 4px; flex: 1 1 auto; min-width: 0; overflow-x: auto; }
+  .tab {
+    color: var(--inactive); text-decoration: none;
+    font-family: inherit; font-weight: 800; letter-spacing: -0.02em;
+    font-size: clamp(0.8rem, 3.6vw, 1.8rem); text-transform: lowercase; white-space: nowrap;
+    padding: 6px 4px 10px; margin-right: 12px;
+    border-bottom: 3px solid transparent; transition: color 0.15s, border-color 0.15s;
+  }
+  .tab.active { color: var(--ink); border-bottom-color: var(--ink); }
+  .tab:hover { color: var(--ink-2); }
+  .tab:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; border-radius: 4px; }
+  @media (max-width: 560px) {
+    .topbar { flex-wrap: wrap; row-gap: 0; }
+    #tabs { flex: 1 1 100%; }
+    .tab { margin-right: 8px; padding-left: 2px; padding-right: 2px; font-size: clamp(0.95rem, 4.4vw, 1.3rem); }
+  }
+  .search-gap { height: 10px; }
   .tagline { margin: 0 0 18px; color: var(--ink-2); font-size: 1.05rem; line-height: 1.4; max-width: 640px; }
 
   /* Eight big tabs: the fun little sound toys we open most, newest first.
      Two across on a phone, three or four on a wider screen. */
-  .tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-  @media (min-width: 640px) { .tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; } }
-  @media (min-width: 900px) { .tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-  a.tab {
+  .toys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  @media (min-width: 640px) { .toys { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; } }
+  @media (min-width: 900px) { .toys { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  a.toy {
     position: relative; display: flex; flex-direction: column; overflow: hidden; aspect-ratio: 4 / 5;
     text-decoration: none; color: var(--ink); background: var(--c); border: 3px solid var(--c); border-radius: 22px;
     box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35);
     transition: transform 0.12s ease, box-shadow 0.12s ease;
   }
-  a.tab:hover, a.tab:active { transform: translateY(-3px) scale(1.02); box-shadow: 0 10px 24px var(--tile-shadow); }
-  a.tab:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
-  a.tab img { display: block; flex: 1 1 0; min-height: 0; width: 100%; object-fit: cover; object-position: top; background: rgba(0, 0, 0, 0.35); }
-  a.tab .t-name { display: block; font-weight: 900; font-size: clamp(1.05rem, 3.6vw, 1.35rem); line-height: 1.05; letter-spacing: -0.01em; overflow-wrap: anywhere; padding: 10px 12px 3px; }
-  a.tab .t-desc { display: block; font-size: 0.8rem; font-weight: 600; line-height: 1.25; opacity: 0.85; padding: 0 12px 12px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  a.tab .t-new { position: absolute; top: 10px; right: 10px; background: #000; color: #fff; border: 2px solid #fff; border-radius: 999px; font-size: 0.68rem; font-weight: 900; letter-spacing: 0.1em; padding: 3px 8px; }
+  a.toy:hover, a.toy:active { transform: translateY(-3px) scale(1.02); box-shadow: 0 10px 24px var(--tile-shadow); }
+  a.toy:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+  a.toy img { display: block; flex: 1 1 0; min-height: 0; width: 100%; object-fit: cover; object-position: top; background: rgba(0, 0, 0, 0.35); }
+  a.toy .t-name { display: block; font-weight: 900; font-size: clamp(1.05rem, 3.6vw, 1.35rem); line-height: 1.05; letter-spacing: -0.01em; overflow-wrap: anywhere; padding: 10px 12px 3px; }
+  a.toy .t-desc { display: block; font-size: 0.8rem; font-weight: 600; line-height: 1.25; opacity: 0.85; padding: 0 12px 12px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  a.toy .t-new { position: absolute; top: 10px; right: 10px; background: #000; color: #fff; border: 2px solid #fff; border-radius: 999px; font-size: 0.68rem; font-weight: 900; letter-spacing: 0.1em; padding: 3px 8px; }
   .classic { margin-top: 32px; padding: 14px 16px; border: 1px solid var(--line-2); border-radius: 14px; background: var(--panel); font-size: 0.92rem; color: var(--ink-2); }
   .classic a { font-weight: 800; }
   .empty { color: var(--muted); font-style: italic; }
@@ -63,12 +79,18 @@
 <body>
 <main>
   <div class="topbar">
-    <a class="back" href="index.html" aria-label="Back to deeley.org" title="Back to deeley.org">&#8249;</a>
-    <div><h1>Sound</h1><div class="crumb">deeley.org</div></div>
+    <h1>Deeley.org</h1>
+    <nav id="tabs" aria-label="Sections">
+      <a class="tab" href="index.html#games">Games</a>
+      <a class="tab" href="index.html#art">Art</a>
+      <a class="tab active" href="Instruments.html" aria-current="page">Sound</a>
+      <a class="tab" href="index.html#utilities">Utilities</a>
+      <a class="tab" href="About.html">About</a>
+    </nav>
   </div>
   <p class="tagline">The fun little sound toys, newest first. Each one opens on its own and works on a phone; most want your microphone, and headphones help.</p>
 
-  <nav class="tabs" id="tabs" aria-label="Sound toys"></nav>
+  <div class="toys" id="toys" role="list" aria-label="Sound toys"></div>
 
   <p class="classic">Everything older, from drum machines to noise walls, lives in <a href="Classic.html">the classic collection</a>.</p>
   <footer class="site-footer"><a href="index.html">deeley.org</a></footer>
@@ -91,11 +113,11 @@
   const PALETTE = [["#18d4e8", "#000"], ["#ffd43b", "#000"], ["#ff8a1f", "#000"], ["#2bd97a", "#000"], ["#b24bff", "#000"], ["#ff3d5a", "#000"], ["#4d7cff", "#000"], ["#ff5fb0", "#000"]];
   const NEW_DAYS = 21;
 
-  const el = document.getElementById("tabs");
+  const el = document.getElementById("toys");
   TOYS.forEach((t, i) => {
     const [bg, ink] = PALETTE[i % PALETTE.length];
     const a = document.createElement("a");
-    a.className = "tab"; a.href = t.path; a.title = t.description;
+    a.className = "toy"; a.href = t.path; a.setAttribute("role", "listitem"); a.title = t.description;
     a.setAttribute("aria-label", `${t.name}. ${t.description}`);
     a.style.setProperty("--c", bg); a.style.setProperty("--ink", ink);
     const img = document.createElement("img"); img.src = t.thumbnail; img.alt = ""; img.loading = i < 4 ? "eager" : "lazy"; img.addEventListener("error", () => img.remove()); a.appendChild(img);
