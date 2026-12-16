@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Dot Portrait</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; margin: 0; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; background: #000; overflow: hidden; overscroll-behavior: none; }
+  body { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; color: var(--ink);
+         -webkit-tap-highlight-color: transparent; }
+
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; background: #000; touch-action: manipulation; }
+
+  /* The video stays in the page at 1px: iPhones stop decoding a display:none video. */
+  #video { position: fixed; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+  /* ---- Two UI themes: quiet, and high contrast (default) ---- */
+  body    { --ink: #c4c4c4; --panel: rgba(12,12,12,.88); --line: #444; --btn: #1a1a1a; --size: 16px; --weight: 500; --edge: 1px; }
+  body.hc { --ink: #fff;    --panel: #000;               --line: #fff; --btn: #000;    --size: 19px; --weight: 800; --edge: 2px; }
+
+  #ui { position: fixed; left: 0; right: 0; bottom: 0; margin: 0 auto; max-width: 760px;
+        padding: 10px max(10px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+        display: flex; flex-direction: column; gap: 10px; pointer-events: none;
+        transition: opacity .25s; font-size: var(--size); font-weight: var(--weight); }
+  #ui > * { pointer-events: auto; }
+  body.clean #ui { opacity: 0; visibility: hidden; transition: opacity .25s, visibility 0s .25s; }
+  body.clean { cursor: none; }
+
+  button { font: inherit; color: var(--ink); background: var(--btn); border: var(--edge) solid var(--line);
+           border-radius: 12px; min-height: 60px; padding: 0 6px; cursor: pointer; touch-action: manipulation; }
+  button[aria-pressed="true"], button[aria-expanded="true"] { background: #fff; color: #000; border-color: #fff; }
+  button:disabled { opacity: .45; }
+  :focus-visible { outline: 4px solid #fff; outline-offset: 3px; }
+
+  /* deeley.org: back to the site. Hides with the controls. */
+  #beep-back { position: fixed; z-index: 3; left: max(12px, env(safe-area-inset-left)); top: calc(12px + env(safe-area-inset-top)); width: 56px; height: 56px;
+               display: flex; align-items: center; justify-content: center; border-radius: 12px; border: var(--edge) solid var(--line); background: var(--btn); color: var(--ink);
+               font: 700 34px/1 system-ui, sans-serif; padding-bottom: 4px; text-decoration: none; touch-action: manipulation; transition: opacity .25s; }
+  #beep-back:active { background: #fff; color: #000; }
+  body.clean #beep-back { opacity: 0; visibility: hidden; transition: opacity .25s, visibility 0s .25s; }
+  @media (prefers-reduced-motion: reduce) { #beep-back { transition: none !important; } }
+  #bar { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 8px; }
+  #bar button { font-size: min(var(--size), 3.9vw); padding: 0; }
+
+  #notice { background: #fff; color: #000; border-radius: 12px; padding: 14px 16px; line-height: 1.35; font-weight: 700;
+            display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+  #notice button { background: #000; color: #fff; border-color: #000; min-height: 48px; padding: 0 18px; flex: none; }
+
+  #panel { background: var(--panel); border: var(--edge) solid var(--line); border-radius: 16px; padding: 16px;
+           max-height: 46vh; overflow-y: auto; display: grid; gap: 12px; }
+  .slider label { display: flex; justify-content: space-between; }
+  .slider output { font-variant-numeric: tabular-nums; }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 48px; background: transparent; display: block; margin: 0; cursor: pointer; }
+  input[type=range]::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: var(--line); }
+  input[type=range]::-moz-range-track { height: 8px; border-radius: 4px; background: var(--line); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 36px; height: 36px; margin-top: -14px; border-radius: 50%; background: #fff; border: 5px solid #000; box-shadow: 0 0 0 2px #fff; }
+  input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border-radius: 50%; background: #fff; border: 5px solid #000; box-shadow: 0 0 0 2px #fff; }
+  #toggles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px,1fr)); gap: 8px; }
+  #hint { line-height: 1.35; }
+  @media (max-height: 480px) { #panel { max-height: calc(100vh - 90px); width: 44%; align-self: flex-end; } #ui { max-width: none; } button { min-height: 52px; } }
+  @media (prefers-reduced-motion: reduce) { #ui { transition: none !important; } }
+</style>
+</head>
+<body class="hc">
+
+<canvas id="view" role="img" aria-label="Live dot portrait. Tap to hide or show the controls."></canvas>
+<video id="video" playsinline webkit-playsinline muted loop aria-hidden="true" tabindex="-1"></video>
+<input id="file" type="file" accept="video/*" hidden>
+
+<a id="beep-back" href="index.html" aria-label="Back to deeley.org">&#8249;</a>
+
+<div id="ui">
+  <div id="notice" role="alert" hidden><span id="noticeText"></span><button id="noticeOk">OK</button></div>
+
+  <div id="panel" hidden>
+    <div class="slider"><label for="cell">Dot spacing <output id="cellOut"></output></label>
+      <input id="cell" type="range" min="5" max="40" step="1"></div>
+    <div class="slider"><label for="size">Dot size <output id="sizeOut"></output></label>
+      <input id="size" type="range" min="0.25" max="0.5" step="0.01"></div>
+    <div class="slider"><label for="contrast">Contrast <output id="contrastOut"></output></label>
+      <input id="contrast" type="range" min="0.5" max="3" step="0.05"></div>
+    <div class="slider"><label for="bright">Brightness <output id="brightOut"></output></label>
+      <input id="bright" type="range" min="0.4" max="2.5" step="0.05"></div>
+    <div class="slider"><label for="smooth">Smoothing <output id="smoothOut"></output></label>
+      <input id="smooth" type="range" min="0" max="600" step="10"></div>
+    <div id="toggles">
+      <button id="mirror" aria-pressed="false">Mirror</button>
+      <button id="stagger" aria-pressed="false">Stagger</button>
+      <button id="fill" aria-pressed="true">Fill screen</button>
+      <button id="sound" aria-pressed="false" hidden>Sound</button>
+      <button id="flip" hidden>Flip camera</button>
+      <button id="hc" aria-pressed="true">High contrast</button>
+      <button id="reset">Reset</button>
+    </div>
+    <p id="hint">After Hide, tap the picture to bring the controls back.</p>
+  </div>
+
+  <div id="bar">
+    <button id="camBtn">Camera</button>
+    <button id="fileBtn">Video</button>
+    <button id="playBtn">Pause</button>
+    <button id="adjustBtn" aria-expanded="false" aria-controls="panel">Adjust</button>
+    <button id="hideBtn">Hide</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ============================================================================
+   HOW IT WORKS, once per screen refresh:
+
+     source frame ──► sample()  draws it into a tiny offscreen canvas holding
+                                2x2 pixels per dot, then averages each 2x2
+                                block into one luminance value (0..1)
+                  ──► tone      contrast, then a gamma curve
+                  ──► smooth()  each dot eases from its current value toward
+                                the new one (exponential moving average)
+                  ──► draw()    a WebGL shader turns each value into a crisp,
+                                antialiased circle at full device resolution
+   ========================================================================== */
+
+const $ = id => document.getElementById(id);
+const view = $("view"), video = $("video");
+
+/* ---------- Settings ---------- */
+const DEFAULTS = {
+  cell: Math.min(innerWidth, innerHeight) < 600 ? 10 : 14, // px between dots; finer on phones so faces read
+  size: 0.46,      // biggest dot radius, as a fraction of spacing (0.5 = touching)
+  contrast: 1.25,
+  bright: 1.2,     // gamma exponent is 1/bright, so 1.2 is about pow(lum, 0.83)
+  smooth: 110,     // easing time constant in ms
+  stagger: false, fill: true, hc: true
+};
+const KEY = "dot-portrait";
+let S = { ...DEFAULTS };
+try {
+  const saved = JSON.parse(localStorage.getItem(KEY)) || {};
+  for (const k in DEFAULTS) if (typeof saved[k] === typeof DEFAULTS[k]) S[k] = saved[k];
+} catch {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+
+let mode = "demo";                 // "demo" | "camera" | "file"
+let playing = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+let mirror = false;                // turned on for the front camera, off for files
+let facing = "user";
+
+/* ---------- Grid ---------- */
+const MIN_R = 0.045;               // shadow dots: tiny, but still there
+const DARK = 0.10;                 // shade of the darkest visible dot (about #1a1a1a)
+let W = 0, H = 0, dpr = 1;
+let cols = 0, rows = 0, rowH = 0, ox = 0, oy = 0;
+let cur, tex;                      // smoothed value per dot; bytes sent to the shader
+let target;
+let snap = true;                   // after a grid change, jump straight to the new picture
+let dirty = true;
+
+const sampler = document.createElement("canvas");
+const sctx = sampler.getContext("2d", { willReadFrequently: true, alpha: false });
+
+function layout() {
+  W = view.clientWidth; H = view.clientHeight;
+  if (!W || !H) return;
+  dpr = Math.min(window.devicePixelRatio || 1, 3);
+  view.width = Math.round(W * dpr); view.height = Math.round(H * dpr);
+  rowH = S.stagger ? S.cell * 0.8660254 : S.cell;      // hex packing closes the rows up
+  cols = Math.ceil(W / S.cell) + (S.stagger ? 1 : 0);
+  rows = Math.ceil(H / rowH);
+  ox = (W - cols * S.cell) / 2;
+  oy = (H - rows * rowH) / 2;
+  cur = new Float32Array(cols * rows);
+  target = new Float32Array(cols * rows);
+  tex = new Uint8Array(cols * rows * 4);
+  sampler.width = cols * 2; sampler.height = rows * 2; // resizing also resets context state
+  sctx.imageSmoothingEnabled = true; sctx.imageSmoothingQuality = "high";
+  snap = dirty = true;
+}
+
+/* ---------- Sampling: source frame -> target value per dot ---------- */
+function sample() {
+  const isDemo = mode === "demo";
+  const src = isDemo ? demo.canvas : video;
+  const sw = isDemo ? demo.w : video.videoWidth, sh = isDemo ? demo.h : video.videoHeight;
+  if (!sw || !sh || (!isDemo && video.readyState < 2)) return false;
+
+  const SW = sampler.width, SH = sampler.height;
+  sctx.setTransform(1, 0, 0, 1, 0, 0);
+  sctx.fillStyle = "#000"; sctx.fillRect(0, 0, SW, SH);
+
+  // Place the frame on screen (fill = crop to cover, otherwise fit), then
+  // convert those screen pixels to sampler pixels.
+  const k = (S.fill && !isDemo ? Math.max : Math.min)(W / sw, H / sh);
+  const dw = sw * k, dh = sh * k, kx = 2 / S.cell, ky = 2 / rowH;
+  if (mirror) sctx.setTransform(-1, 0, 0, 1, SW, 0);
+  let px;
+  try {
+    sctx.drawImage(src, ((W - dw) / 2 - ox) * kx, ((H - dh) / 2 - oy) * ky, dw * kx, dh * ky);
+    px = sctx.getImageData(0, 0, SW, SH).data;
+  } catch (e) {
+    if (e.name === "SecurityError") {
+      useDemo();
+      say("Your browser blocked reading this video's pixels. Try serving this page from a web address, or use another browser.");
+    }
+    return false;
+  }
+
+  const g = 1 / S.bright, lw = SW * 4;
+  for (let r = 0, n = 0; r < rows; r++) {
+    const odd = S.stagger && (r & 1) ? 1 : 0;          // odd rows sit half a cell right
+    for (let c = 0; c < cols; c++, n++) {
+      const x0 = c * 2 + odd, x1 = Math.min(x0 + 1, SW - 1);
+      const a = r * 2 * lw + x0 * 4, b = r * 2 * lw + x1 * 4, d = a + lw, e = b + lw;
+      // Rec. 709 luminance of the 2x2 average
+      const lum = (0.2126 * (px[a] + px[b] + px[d] + px[e])
+                 + 0.7152 * (px[a+1] + px[b+1] + px[d+1] + px[e+1])
+                 + 0.0722 * (px[a+2] + px[b+2] + px[d+2] + px[e+2])) / 1020;
+      if (lum < 0.012) { target[n] = 0; continue; }    // true black: the dot vanishes
+      let v = (lum - 0.5) * S.contrast + 0.5;          // contrast around mid-gray
+      v = v <= 0 ? 0 : v >= 1 ? 1 : Math.pow(v, g);    // brightness curve
+      // Stored as 0.06..1, so that 0 alone means "no dot at all".
+      target[n] = 0.06 + 0.94 * v;
+    }
+  }
+  return true;
+}
+
+/* ---------- Temporal smoothing ----------
+   cur += (target - cur) * (1 - e^(-dt / tau))
+   Using elapsed time, not a fixed fraction, gives the same feel at 60 and 120 Hz. */
+function smooth(dt) {
+  const k = snap || S.smooth === 0 ? 1 : 1 - Math.exp(-dt / S.smooth);
+  let moved = snap;
+  for (let n = 0, t = 0; n < cur.length; n++, t += 4) {
+    const diff = target[n] - cur[n];
+    if (diff > 0.0015 || diff < -0.0015) { cur[n] += diff * k; moved = true; }
+    else cur[n] = target[n];
+    const v = cur[n];
+    const on = v < 0.06 ? v / 0.06 : 1;                // shrink fully away near black
+    const t01 = v < 0.06 ? 0 : (v - 0.06) / 0.94;
+    tex[t]     = 255 * 2 * on * (MIN_R + (S.size - MIN_R) * t01); // radius
+    tex[t + 1] = 255 * (DARK + (1 - DARK) * t01);                 // gray shade
+  }
+  snap = false;
+  return moved;
+}
+
+/* ---------- Drawing (WebGL) ---------- */
+let gl, U;
+const VS = `attribute vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }`;
+const FS = `precision highp float;
+uniform vec2 uRes, uCell, uOrg, uGrid; uniform float uStag; uniform sampler2D uTex;
+void main(){
+  vec2 p = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) - uOrg;
+  float row0 = floor(p.y / uCell.y), c = 0.;
+  for (int k = -1; k <= 1; k++) {               // staggered rows overlap, so check neighbours
+    float row = row0 + float(k);
+    float sh = uStag * mod(row, 2.) * .5 * uCell.x;
+    float col = floor((p.x - sh) / uCell.x);
+    if (row < 0. || row >= uGrid.y || col < 0. || col >= uGrid.x) continue;
+    vec4 t = texture2D(uTex, (vec2(col, row) + .5) / uGrid);
+    float r = t.r * .5 * uCell.x;               // radius in device pixels
+    vec2 ctr = vec2((col + .5) * uCell.x + sh, (row + .5) * uCell.y);
+    float a = clamp(r - distance(p, ctr) + .5, 0., 1.) * min(1., r * 2.);
+    c = max(c, a * t.g);
+  }
+  gl_FragColor = vec4(vec3(c), 1.);
+}`;
+function initGL() {
+  gl = view.getContext("webgl", { alpha: false, antialias: false, preserveDrawingBuffer: true });
+  if (!gl) return false;
+  const prog = gl.createProgram();
+  for (const [type, src] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]]) {
+    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(prog, s);
+  }
+  gl.linkProgram(prog); gl.useProgram(prog);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+  const p = gl.getAttribLocation(prog, "p");
+  gl.enableVertexAttribArray(p); gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  for (const [k, v] of [["MIN_FILTER","NEAREST"],["MAG_FILTER","NEAREST"],["WRAP_S","CLAMP_TO_EDGE"],["WRAP_T","CLAMP_TO_EDGE"]])
+    gl.texParameteri(gl.TEXTURE_2D, gl["TEXTURE_" + k], gl[v]);
+  U = {}; for (const n of ["uRes","uCell","uOrg","uGrid","uStag"]) U[n] = gl.getUniformLocation(prog, n);
+  return true;
+}
+view.addEventListener("webglcontextlost", e => { e.preventDefault(); gl = null; });
+view.addEventListener("webglcontextrestored", () => { initGL(); dirty = true; });
+
+function draw() {
+  gl.viewport(0, 0, view.width, view.height);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, cols, rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, tex);
+  gl.uniform2f(U.uRes, view.width, view.height);
+  gl.uniform2f(U.uCell, S.cell * dpr, rowH * dpr);
+  gl.uniform2f(U.uOrg, ox * dpr, oy * dpr);
+  gl.uniform2f(U.uGrid, cols, rows);
+  gl.uniform1f(U.uStag, S.stagger ? 1 : 0);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+/* ---------- Demo source: a small ray-marched head ----------
+   Shown until a camera or video is chosen. Everything is worked out in code. */
+const demo = (() => {
+  const w = 66, h = 88, canvas = document.createElement("canvas");
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext("2d"), img = ctx.createImageData(w, h), out = img.data;
+  const { sqrt, abs, min, max, sin, cos, exp } = Math;
+  const smin = (a, b, k) => { const t = max(k - abs(a - b), 0) / k; return min(a, b) - t * t * k * .25; };
+  const ell = (x, y, z, a, b, c) => { // approximate ellipsoid distance
+    const k0 = sqrt(x*x/(a*a) + y*y/(b*b) + z*z/(c*c));
+    const k1 = sqrt(x*x/(a*a*a*a) + y*y/(b*b*b*b) + z*z/(c*c*c*c));
+    return k1 < 1e-6 ? -min(a, b, c) : k0 * (k0 - 1) / k1;
+  };
+  const cap = (x, y, z, ax, ay, az, bx, by, bz, r0, r1) => {
+    const dx = bx-ax, dy = by-ay, dz = bz-az, px = x-ax, py = y-ay, pz = z-az;
+    const t = max(0, min(1, (px*dx + py*dy + pz*dz) / (dx*dx + dy*dy + dz*dz)));
+    return sqrt((px-dx*t)**2 + (py-dy*t)**2 + (pz-dz*t)**2) - (r0 + (r1-r0)*t);
+  };
+  let open = 0;
+  function map(x0, y, z) {
+    const x = abs(x0);
+    let d = ell(x, y - .32, z + .08, .74, .86, .86);                              // skull
+    d = smin(d, ell(x, y + .42, z - .14 , .5, .6 + open * .4, .56), .35);         // jaw
+    d = smin(d, cap(x, y, z, 0,-.6,-.25, 0,-1.6,-.35, .36, .42), .14);            // neck
+    d = smin(d, ell(x, y + 2.02, z + .4, 1.35, .5, .5), .4);                      // shoulders
+    if (z > 0) {
+      d = smin(d, ell(x - .36, y + .1, z - .54, .22, .2, .2), .2);                // cheekbones
+      d = -smin(-d, ell(x - .28, y - .12, z - .88, .17, .11, .2), .1);           // eye sockets
+      d = smin(d, cap(x, y, z, .12,.3,.76, .44,.31,.58, .07, .05), .12);          // brows
+      d = smin(d, cap(x, y, z, 0,.2,.8, 0,-.14,.98, .055, .1), .12);              // nose
+      d = smin(d, ell(x - .1, y + .17, z - .86, .07, .06, .08), .06);             // nostrils
+      d = min(d, ell(x - .28, y - .11, z - .6, .15, .13, .15));                   // eyes
+      d = smin(d, ell(x, y + .4 - open * .3, z - .68, .2, .05, .12), .05);        // upper lip
+      d = smin(d, ell(x, y + .52 + open, z - .66, .17, .06, .12), .05);           // lower lip
+      d = -smin(-d, ell(x, y + .46 + open * .4, z - .8, .18, .012 + open * .6, .16), .03); // mouth
+    }
+    return smin(d, ell(x - .74, y - .06, z + .08, .07, .2, .13), .05);            // ears
+  }
+  const norm = v => { const l = sqrt(v[0]**2 + v[1]**2 + v[2]**2); return v.map(q => q / l); };
+  const KEYL = norm([-.5, .3, .9]), RIM = norm([.95, .15, -.15]);
+
+  function render(t) {
+    const yaw = .62 * sin(t * .55) + .12 * sin(t * 1.3), pit = .1 * sin(t * .42 + 1);
+    const cy = cos(yaw), sy = sin(yaw), cp = cos(pit), sp = sin(pit);
+    const talk = max(0, sin(t * .35 + 2)) * .07;
+    open = talk * (.55 + .45 * sin(t * 5.2));
+    const b = t % 3.7, lid = exp(-(((b - 1.2) / .09) ** 2));                      // blink
+    const gaze = .35 * sin(t * .9);
+    // Rotate a view-space vector into head space
+    const rot = (x, y, z) => { const y1 = cp*y + sp*z, z1 = -sp*y + cp*z; return [cy*x - sy*z1, y1, sy*x + cy*z1]; };
+    const L = rot(...KEYL), R = rot(...RIM), V = rot(0, 0, 1), dir = rot(0, 0, -1);
+    for (let j = 0, o = 0; j < h; j++) for (let i = 0; i < w; i++, o += 4) {
+      const sx = (i + .5 - w/2) / w * 2.5, yy = -(j + .5 - h/2) / w * 2.5 - .17;
+      let lum = 0;
+      const p = rot(sx, yy, 2);
+      let dist = .7, hit = false;
+      if (yy < 1.22) for (let s = 0; s < 24; s++) {
+        const d = map(p[0] + dir[0]*dist, p[1] + dir[1]*dist, p[2] + dir[2]*dist);
+        if (d < .008) { hit = true; break; }
+        dist += d; if (dist > 2.9) break;
+      }
+      if (hit) {
+        const x = p[0] + dir[0]*dist, y = p[1] + dir[1]*dist, z = p[2] + dir[2]*dist, e = .02;
+        const m = map(x, y, z);
+        let nx = map(x+e,y,z) - m, ny = map(x,y+e,z) - m, nz = map(x,y,z+e) - m;
+        const l = 1 / (sqrt(nx*nx + ny*ny + nz*nz) || 1); nx *= l; ny *= l; nz *= l;
+        const kd = max(0, nx*L[0] + ny*L[1] + nz*L[2]), rd = max(0, nx*R[0] + ny*R[1] + nz*R[2]);
+        const fres = (1 - max(0, nx*V[0] + ny*V[1] + nz*V[2])) ** 2;
+        const ao = max(0, min(1, map(x + nx*.16, y + ny*.16, z + nz*.16) / .16)); // creases go dark
+        lum = (.05 + .85 * kd ** 1.5 + .5 * rd * fres) * (.45 + .55 * ao);
+        const ax = abs(x), ex = ax - .28, ey = y - .11;
+        if (z > .6 && ex*ex + ey*ey < .0125) {                                     // eyeball
+          const gx = x - (x > 0 ? .28 : -.28) - gaze * .12;
+          lum = gx*gx + ey*ey < .0036 ? .02 : .45 + .5 * kd;
+          if (ey > .1 - lid * .24) lum = .3 * kd + .05;                           // eyelid
+        } else if (z > .45 && ax > .1 && ax < .48 && abs(y - .315 + (ax-.3)**2) < .035) lum *= .4; // eyebrow
+        if (z > .6 && ax < .2 && abs(y + .46 + open * .4) < .02 + open * .5) lum *= .15;
+        lum *= max(0, min(1, (yy + 1.75) / .7));                                  // fade out at the chest
+      }
+      out[o] = out[o+1] = out[o+2] = 255 * min(1, lum); out[o+3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+  return { canvas, w, h, render, t: 0.6, last: -1 };
+})();
+
+/* ---------- Main loop ---------- */
+let prev = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(now - prev, 100); prev = now;
+  if (!gl || !cols) return;
+  if (mode === "demo") {
+    if (playing) demo.t += dt / 1000;
+    if (demo.last < 0 || demo.t - demo.last > 0.03) { demo.render(demo.t); demo.last = demo.t; dirty = true; }
+  } else if (playing) dirty = true;
+  // Paused with nothing changed: skip the pixel read, let the easing settle, then rest.
+  if (dirty && sample()) dirty = false;
+  if (smooth(dt)) draw();
+}
+
+/* ---------- Sources ---------- */
+let ticket = 0;                    // ignores answers from an older request
+let objectURL = null;
+
+function say(text) { $("noticeText").textContent = text; $("notice").hidden = !text; if (text) setClean(false); }
+
+function releaseVideo() {
+  if (video.srcObject) { video.srcObject.getTracks().forEach(t => { t.onended = null; t.stop(); }); video.srcObject = null; }
+  if (objectURL) { video.removeAttribute("src"); video.load(); URL.revokeObjectURL(objectURL); objectURL = null; }
+}
+function useDemo() { ticket++; releaseVideo(); mode = "demo"; mirror = false; playing = true; demo.last = -1; syncUI(); }
+
+async function startCamera() {
+  const mine = ++ticket;
+  say("");
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
+    return say("The camera only works when this page is opened from a secure web address (https). Video still works here.");
+  $("camBtn").disabled = true;
+  // Phones usually can't open two cameras at once, so let go of the current one first.
+  if (mode === "camera") releaseVideo();
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: false, video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } } });
+    if (mine !== ticket) { stream.getTracks().forEach(t => t.stop()); return; }
+    releaseVideo();
+    video.muted = true; video.srcObject = stream;
+    mode = "camera"; mirror = facing === "user"; playing = true; snap = dirty = true;
+    stream.getVideoTracks()[0].onended = () => { useDemo(); say("The camera was disconnected."); };
+    await video.play().catch(() => { playing = false; });
+  } catch (e) {
+    if (mine !== ticket) return;
+    if (mode === "camera") useDemo();
+    say({
+      NotAllowedError: "Camera access is blocked. Allow it in your browser's site settings, then tap Camera again.",
+      NotFoundError: "No camera was found on this device.",
+      NotReadableError: "Another app is using the camera. Close it, then tap Camera again."
+    }[e.name] || "The camera couldn't start. Video still works here.");
+  } finally { $("camBtn").disabled = false; syncUI(); }
+}
+
+/* A video you pick yourself is read through a blob: address, which belongs to
+   this page, so its pixels can be read even when the page is opened as file://. */
+async function startFile(file) {
+  if (!file) return;
+  const mine = ++ticket;
+  say(""); releaseVideo();
+  objectURL = URL.createObjectURL(file);
+  mode = "file"; mirror = false; playing = true; snap = dirty = true;
+  video.muted = true; video.loop = true; video.src = objectURL;
+  syncUI();
+  try { await video.play(); }
+  catch (e) { if (mine === ticket && e.name === "NotAllowedError") { playing = false; syncUI(); } }
+}
+const BAD = "This browser can't play that video's format. An MP4 (H.264) version will work.";
+video.addEventListener("error", () => { if (mode === "file" && objectURL) { useDemo(); say(BAD); } });
+video.addEventListener("loadeddata", () => { if (mode === "file" && !video.videoWidth) { useDemo(); say(BAD); } dirty = true; });
+video.addEventListener("seeked", () => dirty = true);
+
+function togglePlay() {
+  playing = !playing;
+  if (mode !== "demo") {
+    if (playing) video.play().catch(() => { playing = false; syncUI(); }); else video.pause();
+  }
+  dirty = true; syncUI();
+}
+// Phones pause video in the background; pick it back up on return.
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && mode !== "demo" && playing && video.paused) video.play().catch(() => { playing = false; syncUI(); });
+});
+
+/* ---------- Controls ---------- */
+const SLIDERS = { cell: v => v + " px", size: v => Math.round(v * 200) + "%", contrast: v => v.toFixed(2), bright: v => v.toFixed(2), smooth: v => v ? v + " ms" : "Off" };
+function syncUI() {
+  for (const k in SLIDERS) { $(k).value = S[k]; $(k + "Out").textContent = SLIDERS[k](S[k]); }
+  const press = (id, on) => $(id).setAttribute("aria-pressed", on);
+  press("mirror", mirror); press("stagger", S.stagger); press("fill", S.fill); press("hc", S.hc); press("sound", !video.muted);
+  press("camBtn", mode === "camera"); press("fileBtn", mode === "file");
+  $("sound").hidden = mode !== "file"; $("flip").hidden = mode !== "camera"; $("fill").hidden = mode === "demo";
+  $("playBtn").textContent = playing ? "Pause" : "Play";
+  document.body.classList.toggle("hc", S.hc);
+}
+for (const k in SLIDERS) $(k).addEventListener("input", e => {
+  S[k] = +e.target.value; $(k + "Out").textContent = SLIDERS[k](S[k]);
+  if (k === "cell") layout();
+  snap = k !== "smooth"; dirty = true; save();
+});
+const onClick = (id, fn) => $(id).addEventListener("click", fn);
+const changed = () => { layout(); syncUI(); save(); };
+onClick("mirror", () => { mirror = !mirror; changed(); });
+onClick("stagger", () => { S.stagger = !S.stagger; changed(); });
+onClick("fill", () => { S.fill = !S.fill; changed(); });
+onClick("hc", () => { S.hc = !S.hc; changed(); });
+onClick("reset", () => { S = { ...DEFAULTS }; changed(); });
+onClick("sound", () => { video.muted = !video.muted; syncUI(); });
+onClick("flip", () => { facing = facing === "user" ? "environment" : "user"; startCamera(); });
+onClick("camBtn", () => { if (mode !== "camera") startCamera(); });
+onClick("fileBtn", () => $("file").click());
+$("file").addEventListener("change", e => { startFile(e.target.files[0]); e.target.value = ""; });
+onClick("playBtn", togglePlay);
+onClick("noticeOk", () => say(""));
+onClick("adjustBtn", () => { const p = $("panel"); p.hidden = !p.hidden; $("adjustBtn").setAttribute("aria-expanded", !p.hidden); });
+
+function setClean(on) { document.body.classList.toggle("clean", on); if (on && document.activeElement) document.activeElement.blur(); }
+onClick("hideBtn", () => setClean(true));
+view.addEventListener("click", () => setClean(!document.body.classList.contains("clean")));
+addEventListener("keydown", e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === "h" || e.key === "H") setClean(!document.body.classList.contains("clean"));
+  else if (e.key === "Escape") setClean(false);
+  else if (e.key === " " && !e.target.closest("button,input")) { e.preventDefault(); togglePlay(); }
+});
+// Desktop: drop a video anywhere on the page
+addEventListener("dragover", e => e.preventDefault());
+addEventListener("drop", e => { e.preventDefault(); startFile(e.dataTransfer.files[0]); });
+
+/* ---------- Go ---------- */
+new ResizeObserver(layout).observe(view);
+syncUI();
+if (initGL()) { layout(); requestAnimationFrame(frame); }
+else say("This browser has WebGL turned off, which the dots need. Try another browser.");
+</script>
+</body>
+</html>
