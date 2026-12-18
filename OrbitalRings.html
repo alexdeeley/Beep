@@ -462,62 +462,35 @@ class GestureController {
 
 // ---- Haptics ----
 /**
- * Physical feedback. Android and most other phones take navigator.vibrate. iPhone Safari has no vibrate,
- * but since iOS 18 flicking a native switch gives one light system tap, so a hidden switch stands in there.
+ * Physical feedback through navigator.vibrate (Android and most other phones). iPhone Safari has no
+ * vibrate, and iOS 26.5 closed the hidden-switch workaround, so there the clicks are sound only.
  */
 class Haptics {
     constructor() {
         this.enabled = true;
-        this.sw = null;
         this.last = 0;
         this.busy = 0;
         this.vib = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
-        if (this.vib || typeof document === 'undefined')
-            return;
-        const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-        if (!ios)
-            return;
-        const l = document.createElement('label'), i = document.createElement('input');
-        i.type = 'checkbox';
-        i.setAttribute('switch', '');
-        i.tabIndex = -1;
-        l.setAttribute('aria-hidden', 'true');
-        l.style.cssText = 'position:fixed;left:-99px;top:0;width:1px;height:1px;opacity:0;pointer-events:none;overflow:hidden';
-        l.appendChild(i);
-        l.addEventListener('click', e => e.stopPropagation());
-        document.body.appendChild(l);
-        this.sw = l;
     }
-    get available() { return this.vib || !!this.sw; }
-    tap() { this.sw?.click(); }
+    get available() { return this.vib; }
     /** One detent. Kept short and spaced, so a fast spin reads as a run of clicks, not a buzz. */
     tick(strength = 1) {
-        if (!this.enabled)
+        if (!this.enabled || !this.vib)
             return;
         const now = performance.now();
-        if (now - this.last < (this.vib ? 34 : 55) || now < this.busy)
+        if (now - this.last < 34 || now < this.busy)
             return;
         this.last = now;
-        if (this.vib)
-            navigator.vibrate(Math.round(5 + 5 * strength));
-        else
-            this.tap();
+        navigator.vibrate(Math.round(5 + 5 * strength));
     }
     /** The snap of a breaking ring: a hard hit, then the pieces. Bigger in a chain of escapes. */
     snap(chain = 0) {
-        if (!this.enabled)
+        if (!this.enabled || !this.vib)
             return;
         const k = Math.min(chain, 4), now = performance.now();
         this.busy = now + 260 + 40 * k;
         this.last = now;
-        if (this.vib)
-            navigator.vibrate([38 + 8 * k, 26, 16, 22, 10 + 4 * k]);
-        else {
-            this.tap();
-            setTimeout(() => this.tap(), 90);
-            if (k)
-                setTimeout(() => this.tap(), 170);
-        }
+        navigator.vibrate([38 + 8 * k, 26, 16, 22, 10 + 4 * k]);
     }
     stop() { if (this.vib)
         navigator.vibrate(0); }
@@ -928,6 +901,28 @@ class Voices {
         const o = this.osc('sine', 92, t, t + 0.9, g);
         o.o.frequency.setTargetAtTime(47, t, 0.035);
     }
+    /** One engraved mark passing under the finger: a tiny dry click, like the detent of a dial. */
+    click(t, vel, tone) {
+        const c = this.mx.ctx, end = t + 0.06, g = this.out(t, end, 0, this.mx.strikes, 0.04, 0);
+        g.gain.setValueAtTime(vel, t);
+        const n = c.createBufferSource(), bp = c.createBiquadFilter(), ng = c.createGain();
+        n.buffer = this.noise;
+        bp.type = 'bandpass';
+        bp.frequency.value = 3200 * tone;
+        bp.Q.value = 2.5;
+        ng.gain.setValueAtTime(0, t);
+        ng.gain.linearRampToValueAtTime(1, t + 0.0008);
+        ng.gain.setTargetAtTime(0, t + 0.001, 0.0035);
+        n.connect(bp);
+        bp.connect(ng);
+        ng.connect(g);
+        n.start(t, Math.random() * 0.9);
+        n.stop(end);
+        const b = this.osc('sine', 1700 * tone, t, end, g, 0);
+        b.g.gain.setValueAtTime(0, t);
+        b.g.gain.linearRampToValueAtTime(0.35, t + 0.001);
+        b.g.gain.setTargetAtTime(0, t + 0.002, 0.006);
+    }
     /** A ring snapping: a dry crack, a glassy ping as it lets go, and a short drop in the floor under it. */
     snap(t, vel, pan) {
         const c = this.mx.ctx, end = t + 0.9, g = this.out(t, end, pan, this.mx.strikes, 0.35, 0);
@@ -1152,6 +1147,12 @@ class GenerativeMusicEngine {
             this.motif.shift();
         this.v.strike(t, best, force, x * 0.8, serial);
         this.remember({ t: t - this.started, midi: best, angle, serial, kind: 'strike', chord: this.chords.length - 1 });
+    }
+    /** A mark on the turning ring passing the finger. Each ring has its own click pitch. */
+    detent(force, serial) {
+        if (this.mode !== 'play')
+            return;
+        this.v.click(this.clock() + 0.005, 0.1 + 0.12 * force, [1, 0.84, 1.19][serial % 3]);
     }
     escape(angle, serial, chain) {
         if (this.mode !== 'play')
@@ -1858,6 +1859,7 @@ class GameEngine {
         this.slow = 0;
         this.memQ = [];
         this.detent = { serial: -1, at: 0 };
+        this.lastClick = 0;
         this.runTime = 0;
         this.shownScore = 0;
         this.timer = 0;
@@ -2077,9 +2079,14 @@ class GameEngine {
             this.detent = { serial: g.serial, at };
             return;
         }
-        if (at !== this.detent.at) {
-            this.detent.at = at;
-            this.haptics.tick(clamp(Math.abs(g.omega) / 8, 0, 1));
+        if (at === this.detent.at)
+            return;
+        this.detent.at = at;
+        const f = clamp(Math.abs(g.omega) / 8, 0, 1);
+        this.haptics.tick(f);
+        if (this.clock - this.lastClick > 0.028) {
+            this.lastClick = this.clock;
+            this.music?.detent(f, g.serial);
         }
     }
     advance(dt) {

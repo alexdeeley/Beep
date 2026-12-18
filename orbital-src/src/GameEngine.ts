@@ -15,7 +15,7 @@ export class GameEngine {
   haptics = new Haptics(); rings = new RingManager(); ball = new BallController(); parts = new ParticleSystem(); ui = new UIController();
   phys: PhysicsEngine; pilot: Autopilot; view: Renderer; hand: GestureController; music: GenerativeMusicEngine | null = null; ctx: AudioContext | null = null;
   private sinceEscape = 9; private idle = 0; private endAge = 0; private last = 0; private slow = 0; private memQ: { id: number; t: number }[] = [];
-  private detent = { serial: -1, at: 0 }; private runTime = 0; private shownScore = 0; private timer = 0;
+  private detent = { serial: -1, at: 0 }; private lastClick = 0; private runTime = 0; private shownScore = 0; private timer = 0;
   constructor(cv: HTMLCanvasElement) {
     this.view = new Renderer(cv); this.hand = new GestureController(cv);
     this.phys = new PhysicsEngine(this.ball, this.rings, {
@@ -126,7 +126,10 @@ export class GameEngine {
   private ticks(only: number) {
     const g = this.rings.rings[only < 0 ? 0 : only], step = TAU / [36, 24, 24, 24][g.style], at = Math.floor(g.angle / step);
     if (this.detent.serial !== g.serial) { this.detent = { serial: g.serial, at }; return; }
-    if (at !== this.detent.at) { this.detent.at = at; this.haptics.tick(clamp(Math.abs(g.omega) / 8, 0, 1)); }
+    if (at === this.detent.at) return;
+    this.detent.at = at; const f = clamp(Math.abs(g.omega) / 8, 0, 1);
+    this.haptics.tick(f);
+    if (this.clock - this.lastClick > 0.028) { this.lastClick = this.clock; this.music?.detent(f, g.serial); }
   }
   advance(dt: number) {
     this.clock += dt; const s = this.set(), play = this.state === 'play', over = this.state === 'over';

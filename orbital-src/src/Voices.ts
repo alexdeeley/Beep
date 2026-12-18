@@ -92,6 +92,17 @@ export class Voices {
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vel, t + 0.006); g.gain.setTargetAtTime(0, t + 0.02, 0.11);
     const o = this.osc('sine', 92, t, t + 0.9, g); o.o.frequency.setTargetAtTime(47, t, 0.035);
   }
+  /** One engraved mark passing under the finger: a tiny dry click, like the detent of a dial. */
+  click(t: number, vel: number, tone: number) {
+    const c = this.mx.ctx, end = t + 0.06, g = this.out(t, end, 0, this.mx.strikes, 0.04, 0);
+    g.gain.setValueAtTime(vel, t);
+    const n = c.createBufferSource(), bp = c.createBiquadFilter(), ng = c.createGain();
+    n.buffer = this.noise; bp.type = 'bandpass'; bp.frequency.value = 3200 * tone; bp.Q.value = 2.5;
+    ng.gain.setValueAtTime(0, t); ng.gain.linearRampToValueAtTime(1, t + 0.0008); ng.gain.setTargetAtTime(0, t + 0.001, 0.0035);
+    n.connect(bp); bp.connect(ng); ng.connect(g); n.start(t, Math.random() * 0.9); n.stop(end);
+    const b = this.osc('sine', 1700 * tone, t, end, g, 0);
+    b.g.gain.setValueAtTime(0, t); b.g.gain.linearRampToValueAtTime(0.35, t + 0.001); b.g.gain.setTargetAtTime(0, t + 0.002, 0.006);
+  }
   /** A ring snapping: a dry crack, a glassy ping as it lets go, and a short drop in the floor under it. */
   snap(t: number, vel: number, pan: number) {
     const c = this.mx.ctx, end = t + 0.9, g = this.out(t, end, pan, this.mx.strikes, 0.35, 0);

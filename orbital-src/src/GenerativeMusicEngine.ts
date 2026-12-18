@@ -75,6 +75,11 @@ export class GenerativeMusicEngine {
     this.v.strike(t, best, force, x * 0.8, serial);
     this.remember({ t: t - this.started, midi: best, angle, serial, kind: 'strike', chord: this.chords.length - 1 });
   }
+  /** A mark on the turning ring passing the finger. Each ring has its own click pitch. */
+  detent(force: number, serial: number) {
+    if (this.mode !== 'play') return;
+    this.v.click(this.clock() + 0.005, 0.1 + 0.12 * force, [1, 0.84, 1.19][serial % 3]);
+  }
   escape(angle: number, serial: number, chain: number) {
     if (this.mode !== 'play') return;
     const t = this.clock() + 0.01;
