@@ -4,7 +4,7 @@ const KEY = 'orbital-rings-v1';
 export type Screen = 'title' | 'play' | 'paused' | 'over';
 /** Everything that is HTML: numbers, buttons, sheets, saved settings. */
 export class UIController {
-  settings: Settings = { music: 0.8, strikes: 0.75, glow: 0.8, trail: 0.8, swipe: 1.15, guide: true, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, single: false, clean: false, muted: false };
+  settings: Settings = { music: 0.8, strikes: 0.75, glow: 0.8, trail: 0.8, swipe: 1.15, guide: true, haptics: true, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, single: false, clean: false, muted: false };
   best = 0; onChange: () => void = () => {}; private shown: Record<string, string> = {}; private peek = 0;
   constructor() {
     try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); Object.assign(this.settings, s.settings || {}); this.best = +s.best || 0; } catch { /* storage unavailable */ }
@@ -12,7 +12,7 @@ export class UIController {
       const el = $<HTMLInputElement>('s-' + k); el.value = String(this.settings[k]);
       el.addEventListener('input', () => { this.settings[k] = +el.value; this.changed(); });
     }
-    for (const k of ['guide', 'reduced', 'single', 'clean'] as const) {
+    for (const k of ['guide', 'haptics', 'reduced', 'single', 'clean'] as const) {
       const el = $<HTMLInputElement>('s-' + k); el.checked = this.settings[k];
       el.addEventListener('change', () => { this.settings[k] = el.checked; this.changed(); });
     }

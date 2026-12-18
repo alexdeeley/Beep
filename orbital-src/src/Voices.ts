@@ -92,6 +92,25 @@ export class Voices {
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vel, t + 0.006); g.gain.setTargetAtTime(0, t + 0.02, 0.11);
     const o = this.osc('sine', 92, t, t + 0.9, g); o.o.frequency.setTargetAtTime(47, t, 0.035);
   }
+  /** A ring snapping: a dry crack, a glassy ping as it lets go, and a short drop in the floor under it. */
+  snap(t: number, vel: number, pan: number) {
+    const c = this.mx.ctx, end = t + 0.9, g = this.out(t, end, pan, this.mx.strikes, 0.35, 0);
+    g.gain.setValueAtTime(vel, t);
+    // crack: white noise, bright, gone in a few milliseconds
+    const n = c.createBufferSource(), hp = c.createBiquadFilter(), ng = c.createGain();
+    n.buffer = this.noise; n.playbackRate.value = 1.3; hp.type = 'highpass'; hp.frequency.value = 1900; hp.Q.value = 0.7;
+    ng.gain.setValueAtTime(0, t); ng.gain.linearRampToValueAtTime(1.1, t + 0.0015); ng.gain.setTargetAtTime(0, t + 0.002, 0.009);
+    n.connect(hp); hp.connect(ng); ng.connect(g); n.start(t, Math.random() * 0.5); n.stop(t + 0.12);
+    // ping: the same noise rung through a narrow band, falling as the pieces fly
+    const rn = c.createBufferSource(), bp = c.createBiquadFilter(), rg = c.createGain();
+    rn.buffer = this.noise; bp.type = 'bandpass'; bp.Q.value = 14;
+    bp.frequency.setValueAtTime(4200, t); bp.frequency.exponentialRampToValueAtTime(2300, t + 0.18);
+    rg.gain.setValueAtTime(0, t); rg.gain.linearRampToValueAtTime(2.4, t + 0.002); rg.gain.setTargetAtTime(0, t + 0.004, 0.05);
+    rn.connect(bp); bp.connect(rg); rg.connect(g); rn.start(t, Math.random() * 0.5); rn.stop(t + 0.4);
+    // body: a quick pitch drop you feel as much as hear
+    const b = this.osc('sine', 150, t, t + 0.35, g, 0); b.o.frequency.setTargetAtTime(38, t, 0.03);
+    b.g.gain.setValueAtTime(0, t); b.g.gain.linearRampToValueAtTime(0.9, t + 0.003); b.g.gain.setTargetAtTime(0, t + 0.01, 0.06);
+  }
   private hiss(t: number, len: number, f0: number, f1: number, vel: number, pan: number, q: number, rise: boolean, rev: number) {
     const c = this.mx.ctx, n = c.createBufferSource(), bp = c.createBiquadFilter(), g = this.out(t, t + len * 1.8, pan, this.mx.keys, rev, 0);
     n.buffer = this.noise; n.loop = true; bp.type = 'bandpass'; bp.Q.value = q;

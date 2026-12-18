@@ -31,13 +31,26 @@ export class Renderer {
     const k = 1 - Math.exp(-dt * 5), g = this.goal;
     this.cx += (g.cx - this.cx) * k; this.cy += (g.cy - this.cy) * k; this.R += (g.R - this.R) * k;
   }
+  // the force of a breaking ring: the whole view is knocked toward the break, then springs back
+  private kx = 0; private ky = 0; private kvx = 0; private kvy = 0; private pop = 0; private popV = 0;
+  kick(angle: number, amt: number) {
+    this.kvx += Math.cos(angle) * amt * this.R * 0.9; this.kvy += Math.sin(angle) * amt * this.R * 0.9; this.popV += amt * 0.75;
+  }
+  private spring(dt: number) {
+    const w = 26, z = 0.3, n = Math.ceil(dt / 0.004), h = dt / n;
+    for (let i = 0; i < n; i++) {
+      this.kvx += (-w * w * this.kx - 2 * z * w * this.kvx) * h; this.kx += this.kvx * h;
+      this.kvy += (-w * w * this.ky - 2 * z * w * this.kvy) * h; this.ky += this.kvy * h;
+      this.popV += (-w * w * this.pop - 2 * z * w * this.popV) * h; this.pop += this.popV * h;
+    }
+  }
   scale(f: number) { for (const p of this.trail) { p.x *= f; p.y *= f; } for (const p of this.chords) { p.x *= f; p.y *= f; } }
   private trailAge = 0;
   addTrail(b: BallController, c: number[], len: number, dt: number) {
     this.trailAge += dt; if (this.trailAge < 1 / 75) return; this.trailAge = 0;      // same length at any frame rate
     this.trail.push({ x: b.x, y: b.y, c }); while (this.trail.length > len) this.trail.shift();
   }
-  clear() { this.trail = []; this.chords = []; }
+  clear() { this.trail = []; this.chords = []; this.kx = this.ky = this.kvx = this.kvy = this.pop = this.popV = 0; }
   private arc(g: Ring, r: number) {
     const c = this.g, n = 132, a0 = g.angle + g.half, span = TAU - 2 * g.half, amp = g.hitAge < 0.7 ? 0.02 * g.hitAmp * Math.exp(-g.hitAge * 6) * Math.cos(g.hitAge * 38) : 0;
     const grow = clamp(g.age / 1.1, 0, 1), e = g.serial < 3 && g.age < 1.1 || g.age < 1.1 ? 1 - Math.pow(1 - grow, 3) : 1;   // a new ring draws itself from the far side to its opening
@@ -82,7 +95,8 @@ export class Renderer {
     const c = this.g, R = this.R, px = Math.max(1, R / 190);
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
     c.fillStyle = '#000'; c.fillRect(0, 0, this.w, this.h);
-    c.setTransform(this.dpr, 0, 0, this.dpr, this.cx * this.dpr, this.cy * this.dpr);
+    this.spring(dt); const k = this.dpr * (1 + this.pop);
+    c.setTransform(k, 0, 0, k, (this.cx + this.kx) * this.dpr, (this.cy + this.ky) * this.dpr);
     if (o.alpha > 0.01) {
       // straight lines between recent strikes: the figure the ball is drawing in this ring
       c.lineCap = 'butt'; c.lineWidth = px;

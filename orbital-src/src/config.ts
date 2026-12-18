@@ -26,5 +26,5 @@ export const difficulty = (p: number) => ({
 });
 export interface Settings {
   music: number; strikes: number; glow: number; trail: number; swipe: number;
-  guide: boolean; reduced: boolean; single: boolean; clean: boolean; muted: boolean;
+  guide: boolean; haptics: boolean; reduced: boolean; single: boolean; clean: boolean; muted: boolean;
 }

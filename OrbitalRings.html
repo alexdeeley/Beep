@@ -111,6 +111,7 @@ input[type=checkbox]:checked{background:#fff}input[type=checkbox]:checked::after
   <label>Trail<input type="range" id="s-trail" min="0" max="1" step=".01"></label>
   <label>Swipe strength<input type="range" id="s-swipe" min=".6" max="2" step=".05"></label>
   <label class="sw"><span>Aim guide<small>An arrow shows where the ball will hit next</small></span><input type="checkbox" id="s-guide"></label>
+  <label class="sw" id="s-haptics-row"><span>Vibration<small>Feel the ring's ticks as you turn it, and the snap when it breaks</small></span><input type="checkbox" id="s-haptics"></label>
   <label class="sw"><span>Turn rings one at a time<small>Start the swipe on the ring you want to move</small></span><input type="checkbox" id="s-single"></label>
   <label class="sw"><span>Reduced effects<small>No particles or fragments, and a shorter trail</small></span><input type="checkbox" id="s-reduced"></label>
   <label class="sw"><span>Clean screen<small>Hides numbers and buttons for recording. Tap to bring them back for a moment</small></span><input type="checkbox" id="s-clean"></label>
@@ -457,6 +458,69 @@ class GestureController {
         }
         return null;
     }
+}
+
+// ---- Haptics ----
+/**
+ * Physical feedback. Android and most other phones take navigator.vibrate. iPhone Safari has no vibrate,
+ * but since iOS 18 flicking a native switch gives one light system tap, so a hidden switch stands in there.
+ */
+class Haptics {
+    constructor() {
+        this.enabled = true;
+        this.sw = null;
+        this.last = 0;
+        this.busy = 0;
+        this.vib = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+        if (this.vib || typeof document === 'undefined')
+            return;
+        const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        if (!ios)
+            return;
+        const l = document.createElement('label'), i = document.createElement('input');
+        i.type = 'checkbox';
+        i.setAttribute('switch', '');
+        i.tabIndex = -1;
+        l.setAttribute('aria-hidden', 'true');
+        l.style.cssText = 'position:fixed;left:-99px;top:0;width:1px;height:1px;opacity:0;pointer-events:none;overflow:hidden';
+        l.appendChild(i);
+        l.addEventListener('click', e => e.stopPropagation());
+        document.body.appendChild(l);
+        this.sw = l;
+    }
+    get available() { return this.vib || !!this.sw; }
+    tap() { this.sw?.click(); }
+    /** One detent. Kept short and spaced, so a fast spin reads as a run of clicks, not a buzz. */
+    tick(strength = 1) {
+        if (!this.enabled)
+            return;
+        const now = performance.now();
+        if (now - this.last < (this.vib ? 34 : 55) || now < this.busy)
+            return;
+        this.last = now;
+        if (this.vib)
+            navigator.vibrate(Math.round(5 + 5 * strength));
+        else
+            this.tap();
+    }
+    /** The snap of a breaking ring: a hard hit, then the pieces. Bigger in a chain of escapes. */
+    snap(chain = 0) {
+        if (!this.enabled)
+            return;
+        const k = Math.min(chain, 4), now = performance.now();
+        this.busy = now + 260 + 40 * k;
+        this.last = now;
+        if (this.vib)
+            navigator.vibrate([38 + 8 * k, 26, 16, 22, 10 + 4 * k]);
+        else {
+            this.tap();
+            setTimeout(() => this.tap(), 90);
+            if (k)
+                setTimeout(() => this.tap(), 170);
+        }
+    }
+    stop() { if (this.vib)
+        navigator.vibrate(0); }
 }
 
 // ---- Harmony ----
@@ -864,6 +928,47 @@ class Voices {
         const o = this.osc('sine', 92, t, t + 0.9, g);
         o.o.frequency.setTargetAtTime(47, t, 0.035);
     }
+    /** A ring snapping: a dry crack, a glassy ping as it lets go, and a short drop in the floor under it. */
+    snap(t, vel, pan) {
+        const c = this.mx.ctx, end = t + 0.9, g = this.out(t, end, pan, this.mx.strikes, 0.35, 0);
+        g.gain.setValueAtTime(vel, t);
+        // crack: white noise, bright, gone in a few milliseconds
+        const n = c.createBufferSource(), hp = c.createBiquadFilter(), ng = c.createGain();
+        n.buffer = this.noise;
+        n.playbackRate.value = 1.3;
+        hp.type = 'highpass';
+        hp.frequency.value = 1900;
+        hp.Q.value = 0.7;
+        ng.gain.setValueAtTime(0, t);
+        ng.gain.linearRampToValueAtTime(1.1, t + 0.0015);
+        ng.gain.setTargetAtTime(0, t + 0.002, 0.009);
+        n.connect(hp);
+        hp.connect(ng);
+        ng.connect(g);
+        n.start(t, Math.random() * 0.5);
+        n.stop(t + 0.12);
+        // ping: the same noise rung through a narrow band, falling as the pieces fly
+        const rn = c.createBufferSource(), bp = c.createBiquadFilter(), rg = c.createGain();
+        rn.buffer = this.noise;
+        bp.type = 'bandpass';
+        bp.Q.value = 14;
+        bp.frequency.setValueAtTime(4200, t);
+        bp.frequency.exponentialRampToValueAtTime(2300, t + 0.18);
+        rg.gain.setValueAtTime(0, t);
+        rg.gain.linearRampToValueAtTime(2.4, t + 0.002);
+        rg.gain.setTargetAtTime(0, t + 0.004, 0.05);
+        rn.connect(bp);
+        bp.connect(rg);
+        rg.connect(g);
+        rn.start(t, Math.random() * 0.5);
+        rn.stop(t + 0.4);
+        // body: a quick pitch drop you feel as much as hear
+        const b = this.osc('sine', 150, t, t + 0.35, g, 0);
+        b.o.frequency.setTargetAtTime(38, t, 0.03);
+        b.g.gain.setValueAtTime(0, t);
+        b.g.gain.linearRampToValueAtTime(0.9, t + 0.003);
+        b.g.gain.setTargetAtTime(0, t + 0.01, 0.06);
+    }
     hiss(t, len, f0, f1, vel, pan, q, rise, rev) {
         const c = this.mx.ctx, n = c.createBufferSource(), bp = c.createBiquadFilter(), g = this.out(t, t + len * 1.8, pan, this.mx.keys, rev, 0);
         n.buffer = this.noise;
@@ -1057,6 +1162,7 @@ class GenerativeMusicEngine {
         const notes = ladder(this.cur.chord, 67, 91, this.cur.pad), n = notes[Math.floor(notes.length * 0.45)] ?? 74;
         this.v.bell(t, n, 0.16, Math.cos(angle) * 0.6, 0.8, 3.2);
         this.v.bell(t, n - 12, 0.09, 0, 0.3, 3.2);
+        this.v.snap(t, 0.22 + 0.03 * Math.min(chain, 4), Math.cos(angle) * 0.7);
         this.v.thump(t, 0.34);
         this.v.sweep(t, 0.045, Math.cos(angle) * 0.5);
         this.remember({ t: t - this.started, midi: n, angle, serial, kind: 'escape', chord: this.chords.length - 1 });
@@ -1350,6 +1456,13 @@ class Renderer {
         this.chartPath = [];
         this.chartAlpha = 0;
         this.goal = { cx: 0, cy: 0, R: 100 };
+        // the force of a breaking ring: the whole view is knocked toward the break, then springs back
+        this.kx = 0;
+        this.ky = 0;
+        this.kvx = 0;
+        this.kvy = 0;
+        this.pop = 0;
+        this.popV = 0;
         this.trailAge = 0;
         this.g = cv.getContext('2d', { alpha: false });
         this.soft = document.createElement('canvas');
@@ -1382,6 +1495,22 @@ class Renderer {
         this.cy += (g.cy - this.cy) * k;
         this.R += (g.R - this.R) * k;
     }
+    kick(angle, amt) {
+        this.kvx += Math.cos(angle) * amt * this.R * 0.9;
+        this.kvy += Math.sin(angle) * amt * this.R * 0.9;
+        this.popV += amt * 0.75;
+    }
+    spring(dt) {
+        const w = 26, z = 0.3, n = Math.ceil(dt / 0.004), h = dt / n;
+        for (let i = 0; i < n; i++) {
+            this.kvx += (-w * w * this.kx - 2 * z * w * this.kvx) * h;
+            this.kx += this.kvx * h;
+            this.kvy += (-w * w * this.ky - 2 * z * w * this.kvy) * h;
+            this.ky += this.kvy * h;
+            this.popV += (-w * w * this.pop - 2 * z * w * this.popV) * h;
+            this.pop += this.popV * h;
+        }
+    }
     scale(f) { for (const p of this.trail) {
         p.x *= f;
         p.y *= f;
@@ -1398,7 +1527,7 @@ class Renderer {
         while (this.trail.length > len)
             this.trail.shift();
     }
-    clear() { this.trail = []; this.chords = []; }
+    clear() { this.trail = []; this.chords = []; this.kx = this.ky = this.kvx = this.kvy = this.pop = this.popV = 0; }
     arc(g, r) {
         const c = this.g, n = 132, a0 = g.angle + g.half, span = TAU - 2 * g.half, amp = g.hitAge < 0.7 ? 0.02 * g.hitAmp * Math.exp(-g.hitAge * 6) * Math.cos(g.hitAge * 38) : 0;
         const grow = clamp(g.age / 1.1, 0, 1), e = g.serial < 3 && g.age < 1.1 || g.age < 1.1 ? 1 - Math.pow(1 - grow, 3) : 1; // a new ring draws itself from the far side to its opening
@@ -1477,7 +1606,9 @@ class Renderer {
         c.globalAlpha = 1;
         c.fillStyle = '#000';
         c.fillRect(0, 0, this.w, this.h);
-        c.setTransform(this.dpr, 0, 0, this.dpr, this.cx * this.dpr, this.cy * this.dpr);
+        this.spring(dt);
+        const k = this.dpr * (1 + this.pop);
+        c.setTransform(k, 0, 0, k, (this.cx + this.kx) * this.dpr, (this.cy + this.ky) * this.dpr);
         if (o.alpha > 0.01) {
             // straight lines between recent strikes: the figure the ball is drawing in this ring
             c.lineCap = 'butt';
@@ -1636,7 +1767,7 @@ const KEY = 'orbital-rings-v1';
 /** Everything that is HTML: numbers, buttons, sheets, saved settings. */
 class UIController {
     constructor() {
-        this.settings = { music: 0.8, strikes: 0.75, glow: 0.8, trail: 0.8, swipe: 1.15, guide: true, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, single: false, clean: false, muted: false };
+        this.settings = { music: 0.8, strikes: 0.75, glow: 0.8, trail: 0.8, swipe: 1.15, guide: true, haptics: true, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, single: false, clean: false, muted: false };
         this.best = 0;
         this.onChange = () => { };
         this.shown = {};
@@ -1652,7 +1783,7 @@ class UIController {
             el.value = String(this.settings[k]);
             el.addEventListener('input', () => { this.settings[k] = +el.value; this.changed(); });
         }
-        for (const k of ['guide', 'reduced', 'single', 'clean']) {
+        for (const k of ['guide', 'haptics', 'reduced', 'single', 'clean']) {
             const el = $('s-' + k);
             el.checked = this.settings[k];
             el.addEventListener('change', () => { this.settings[k] = el.checked; this.changed(); });
@@ -1702,6 +1833,7 @@ class UIController {
 
 
 
+
 class GameEngine {
     constructor(cv) {
         this.state = 'title';
@@ -1712,6 +1844,7 @@ class GameEngine {
         this.light = 1;
         this.clock = 0;
         this.timeScale = 1;
+        this.haptics = new Haptics();
         this.rings = new RingManager();
         this.ball = new BallController();
         this.parts = new ParticleSystem();
@@ -1724,6 +1857,7 @@ class GameEngine {
         this.last = 0;
         this.slow = 0;
         this.memQ = [];
+        this.detent = { serial: -1, at: 0 };
         this.runTime = 0;
         this.shownScore = 0;
         this.timer = 0;
@@ -1743,10 +1877,19 @@ class GameEngine {
                 this.parts.escape(ring, R, angle);
                 this.view.chords = [];
                 this.pilot.escaped();
-                if (this.state !== 'play')
+                const play = this.state === 'play', chain = play && this.sinceEscape < 2.2 ? this.chain + 1 : 0;
+                // the snap's force: the view is knocked toward the break and the next ring shudders with it
+                this.view.kick(angle, (this.set().reduced ? 0.35 : 1) * (1 + 0.2 * Math.min(chain, 4)));
+                const next = this.rings.rings[0];
+                next.hitAngle = angle;
+                next.hitAge = 0;
+                next.hitAmp = 1.3;
+                next.flash = 0.8;
+                if (!play)
                     return;
+                this.haptics.snap(chain);
                 this.escapes++;
-                this.chain = this.sinceEscape < 2.2 ? this.chain + 1 : 0;
+                this.chain = chain;
                 this.sinceEscape = 0;
                 this.score += Math.round((100 + 100 * this.light) * (1 + this.chain));
                 this.light = 1;
@@ -1794,6 +1937,8 @@ class GameEngine {
                 this.wake(); }, { passive: true });
         addEventListener('resize', () => this.layout());
         addEventListener('orientationchange', () => setTimeout(() => this.layout(), 250));
+        if (!this.haptics.available)
+            document.getElementById('s-haptics-row').hidden = true;
         ui.screen('title');
         this.apply();
         this.layout();
@@ -1804,6 +1949,7 @@ class GameEngine {
     apply() {
         const s = this.set();
         this.hand.strength = s.swipe;
+        this.haptics.enabled = s.haptics;
         this.parts.reduced = s.reduced;
         if (this.music && this.ctx)
             this.music.mx.levels(s.music, s.strikes, s.muted, this.ctx.currentTime);
@@ -1875,7 +2021,7 @@ class GameEngine {
         this.go('play');
     }
     pause() { if (this.state !== 'play')
-        return; this.hand.release(); this.go('paused'); if (this.ctx) {
+        return; this.hand.release(); this.haptics.stop(); this.go('paused'); if (this.ctx) {
         const c = this.ctx;
         this.music.mx.master.gain.setTargetAtTime(0, c.currentTime, 0.06);
         setTimeout(() => { if (this.state === 'paused')
@@ -1924,6 +2070,18 @@ class GameEngine {
             }
         }
     }
+    /** A click each time one of the turning ring's engraved marks passes, like the detents of a dial. */
+    ticks(only) {
+        const g = this.rings.rings[only < 0 ? 0 : only], step = TAU / [36, 24, 24, 24][g.style], at = Math.floor(g.angle / step);
+        if (this.detent.serial !== g.serial) {
+            this.detent = { serial: g.serial, at };
+            return;
+        }
+        if (at !== this.detent.at) {
+            this.detent.at = at;
+            this.haptics.tick(clamp(Math.abs(g.omega) / 8, 0, 1));
+        }
+    }
     advance(dt) {
         this.clock += dt;
         const s = this.set(), play = this.state === 'play', over = this.state === 'over';
@@ -1965,6 +2123,10 @@ class GameEngine {
         this.hand.outer = this.view.R;
         this.phys.advance(dt, finger, only);
         this.parts.step(dt);
+        if (play && this.hand.active)
+            this.ticks(only);
+        else
+            this.detent.serial = -1;
         this.view.addTrail(this.ball, this.rings.rings[0].color, Math.round((s.reduced ? 26 : 54) + 60 * s.trail), dt);
         if (this.music && this.ctx?.state === 'running') {
             const w = this.rings.rings;

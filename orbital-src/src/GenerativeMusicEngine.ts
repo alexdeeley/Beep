@@ -82,6 +82,7 @@ export class GenerativeMusicEngine {
     // instant answer: a fifth from the chord still sounding. The full event lands on the next beat division.
     const notes = ladder(this.cur.chord, 67, 91, this.cur.pad), n = notes[Math.floor(notes.length * 0.45)] ?? 74;
     this.v.bell(t, n, 0.16, Math.cos(angle) * 0.6, 0.8, 3.2); this.v.bell(t, n - 12, 0.09, 0, 0.3, 3.2);
+    this.v.snap(t, 0.22 + 0.03 * Math.min(chain, 4), Math.cos(angle) * 0.7);
     this.v.thump(t, 0.34); this.v.sweep(t, 0.045, Math.cos(angle) * 0.5);
     this.remember({ t: t - this.started, midi: n, angle, serial, kind: 'escape', chord: this.chords.length - 1 });
     this.pendingEscape = { angle, chain };
