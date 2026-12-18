@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#000000">
+<title>ORBITAL</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+:root{--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px);--ink:#fff;--soft:#c9d6f2;--blue:#6fbeff;--gold:#ffcc66}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#000;color:var(--ink);overflow:hidden;overscroll-behavior:none;position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body,button,input{font-family:Futura,"Avenir Next","Century Gothic","URW Gothic",Jost,system-ui,sans-serif}
+#stage{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+button{color:var(--ink);background:none;border:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+[hidden]{display:none!important}
+/* deeley.org: back to the site, on the title and game-over screens only (never in the way of play) */
+#beep-back{display:none;position:absolute;z-index:4;top:calc(var(--t) + 6px);left:8px;width:56px;height:56px;border:2.5px solid #fff;border-radius:50%;background:#000;color:#fff;text-decoration:none;align-items:center;justify-content:center;font:500 36px/1 system-ui,sans-serif;padding-bottom:5px}
+#beep-back:active{transform:scale(.96)}
+#beep-back:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+[data-screen=title] #beep-back,[data-screen=over] #beep-back{display:flex}
+#bar{position:absolute;z-index:3;top:calc(var(--t) + 6px);left:8px;right:8px;display:flex;justify-content:space-between;pointer-events:none}
+#bar button{pointer-events:auto;width:56px;height:56px;display:grid;place-items:center}
+#bar div{display:flex}
+#bar svg{width:34px;height:34px;stroke:#fff;stroke-width:2.6;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.muted .wave{display:none}body:not(.muted) .cross{display:none}
+#hud,#foot{position:absolute;left:0;right:0;pointer-events:none;text-align:center;transition:opacity .4s}
+#hud{top:calc(var(--t) + 8px);padding:0 24px 8px}
+#score{font-size:clamp(60px,19vw,92px);line-height:1;font-weight:500;font-variant-numeric:tabular-nums;letter-spacing:-.02em;margin-top:44px}
+#score.bump{animation:bump .5s cubic-bezier(.2,.9,.3,1)}
+@keyframes bump{0%{transform:scale(1.14);color:var(--gold)}100%{transform:none}}
+#track{height:6px;margin:8px auto 0;max-width:420px;background:#26304a}
+#light{height:100%;background:#fff;transform-origin:50% 50%}
+.low #light{background:var(--gold)}.low #track{animation:low .7s ease-in-out infinite alternate}
+@keyframes low{to{opacity:.55}}
+#foot{bottom:0;padding:6px 26px calc(var(--b) + 14px);display:flex;justify-content:space-between;font-size:20px;color:var(--soft);line-height:1.1}
+#foot b{display:block;font-size:40px;font-weight:500;color:#fff;font-variant-numeric:tabular-nums}
+#foot span{text-align:left}#foot span:last-child{text-align:right}
+.drift #track,.drift #foot span:first-child{visibility:hidden}
+body:not([data-screen=play]):not([data-screen=paused]) :is(#hud,#foot,#pause){opacity:0;visibility:hidden}
+.clean[data-screen=play]:not(.peek) :is(#hud,#foot,#bar){opacity:0;pointer-events:none}
+.clean[data-screen=play]:not(.peek) #bar *{pointer-events:none}
+.panel{position:absolute;inset:0;z-index:2;display:none;flex-direction:column;align-items:center;text-align:center;pointer-events:none;padding:calc(var(--t) + 76px) 24px calc(var(--b) + 26px)}
+.panel button{pointer-events:auto}
+[data-screen=title] #title,[data-screen=paused] #paused,[data-screen=over] #over{display:flex}
+h1{font-size:clamp(58px,17.2vw,120px);line-height:1;font-weight:500;letter-spacing:.01em}
+#title p{font-size:23px;line-height:1.35;color:#fff;margin-top:12px;max-width:17em;text-wrap:balance}
+.push{flex:1;width:1px}
+.go{font-size:30px;font-weight:500;min-height:72px;width:min(100%,360px);background:#fff;color:#000;border-radius:36px}
+.alt{font-size:24px;min-height:60px;width:min(100%,360px);border:2.5px solid #fff;border-radius:30px;margin-top:14px;background:#000}
+.go:active,.alt:active{transform:scale(.98)}
+#paused{background:rgba(0,0,0,.8);justify-content:center;gap:2px}
+#paused h2{font-size:56px;font-weight:500;margin-bottom:26px}
+#over{animation:late 1s 1.2s both}
+@keyframes late{from{opacity:0}}
+#o-score{font-size:clamp(64px,20vw,104px);line-height:1;font-weight:500;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.sum{font-size:23px;color:#fff;margin-top:6px;line-height:1.3}
+#over{padding-top:calc(var(--t) + 52px)}
+.row{display:flex;gap:12px;width:min(100%,360px);margin-top:12px}.row .alt{margin:0;width:auto;flex:1;font-size:21px}
+#settings{position:absolute;inset:0;z-index:5;background:#000;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding:calc(var(--t) + 18px) 24px calc(var(--b) + 30px)}
+#settings>*{max-width:520px;margin-left:auto;margin-right:auto}
+#settings header{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+#settings h2{font-size:42px;font-weight:500}
+#s-close{font-size:23px;min-height:52px;padding:0 24px;background:#fff;color:#000;border-radius:26px}
+label{display:block;font-size:24px;padding:13px 0}
+label.sw{display:flex;justify-content:space-between;align-items:center;gap:18px;border-top:1px solid #34405c;padding:17px 0}
+label.sw small{display:block;font-size:18px;color:var(--soft);line-height:1.3;margin-top:3px}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:46px;background:none;touch-action:pan-y;display:block}
+input[type=range]::-webkit-slider-runnable-track{height:6px;background:#5b6c94;border-radius:3px}
+input[type=range]::-moz-range-track{height:6px;background:#5b6c94;border-radius:3px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:36px;height:36px;border-radius:50%;background:#fff;margin-top:-15px}
+input[type=range]::-moz-range-thumb{width:36px;height:36px;border-radius:50%;background:#fff;border:0}
+input[type=checkbox]{-webkit-appearance:none;appearance:none;flex:none;width:68px;height:40px;border-radius:20px;border:2.5px solid #fff;position:relative;background:#000}
+input[type=checkbox]::after{content:"";position:absolute;top:5px;left:5px;width:25px;height:25px;border-radius:50%;background:#fff;transition:transform .18s}
+input[type=checkbox]:checked{background:#fff}input[type=checkbox]:checked::after{background:#000;transform:translateX(28px)}
+@media (min-aspect-ratio:11/10){
+ #hud{right:auto;width:max(200px,calc(50vw - 50vh));text-align:left;padding-left:30px}#score{font-size:clamp(44px,7vw,92px);margin-top:64px}
+ #foot{padding:0 30px 22px}
+ .panel{left:0;right:auto;width:clamp(330px,40vw,560px);align-items:flex-start;text-align:left;padding:74px 10px 20px 30px;overflow:auto}
+ #paused{right:0;width:auto;align-items:center;text-align:center;padding-top:20px}
+ h1{font-size:clamp(40px,6.2vw,96px)}#o-score{font-size:clamp(44px,7vw,100px)}
+ #title p{font-size:20px}.go{min-height:58px;font-size:25px}.alt{min-height:52px;font-size:21px;margin-top:10px}.row{flex-direction:column}.row .alt{flex:none;width:100%}
+ #paused h2{font-size:40px;margin-bottom:12px}
+}
+@media (max-height:700px) and (max-aspect-ratio:11/10){.panel{padding-top:calc(var(--t) + 58px);padding-bottom:calc(var(--b) + 16px)}h1{font-size:54px}#title p{margin-top:4px}#o-score{font-size:58px}.sum{font-size:21px;margin-top:2px}.alt{margin-top:10px}.row{margin-top:10px}#score{margin-top:30px;font-size:60px}#foot b{font-size:30px}#foot{font-size:17px}#title p{font-size:20px}.go{min-height:60px}.alt{min-height:52px}}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01s!important;animation-delay:0s!important}}
+</style>
+</head>
+<body data-screen="title">
+<canvas id="stage" aria-label="Three rotating rings around a moving ball"></canvas>
+<a id="beep-back" href="index.html" aria-label="Back to deeley.org">&#8249;</a>
+<div id="bar">
+  <button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+  <div>
+    <button id="mute" aria-label="Turn sound off"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="wave" d="M15.5 9.2a4 4 0 0 1 0 5.6M18.2 6.5a8 8 0 0 1 0 11"/><path class="cross" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
+    <button id="gear" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.8"/><circle cx="8" cy="17" r="2.8"/></svg></button>
+  </div>
+</div>
+<div id="hud"><div id="score">0</div><div id="track" role="presentation"><div id="light"></div></div></div>
+<div id="foot"><span><b id="escapes">0</b>escapes</span><span><b id="speed">1.0×</b>speed</span></div>
+<section class="panel" id="title"><h1>ORBITAL</h1><p>Swipe to turn the rings. Let the ball out before its light fades.</p><div class="push"></div><button class="go" id="play">Play</button><button class="alt" id="drift">Drift, with no game over</button></section>
+<section class="panel" id="paused"><h2>Paused</h2><button class="go" id="resume">Resume</button><button class="alt" id="quit">End run</button></section>
+<section class="panel" id="over"><div id="o-score">0</div><div class="sum"><span id="o-note"></span></div><div class="push"></div><button class="go" id="again">Play again</button><div class="row"><button class="alt" id="replay">Hear it again</button><button class="alt" id="home">Title</button></div></section>
+<section id="settings" hidden>
+  <header><h2>Settings</h2><button id="s-close">Done</button></header>
+  <label>Music<input type="range" id="s-music" min="0" max="1" step=".01"></label>
+  <label>Ball strikes<input type="range" id="s-strikes" min="0" max="1" step=".01"></label>
+  <label>Glow<input type="range" id="s-glow" min="0" max="1" step=".01"></label>
+  <label>Trail<input type="range" id="s-trail" min="0" max="1" step=".01"></label>
+  <label>Swipe strength<input type="range" id="s-swipe" min=".6" max="2" step=".05"></label>
+  <label class="sw"><span>Aim guide<small>An arrow shows where the ball will hit next</small></span><input type="checkbox" id="s-guide"></label>
+  <label class="sw"><span>Turn rings one at a time<small>Start the swipe on the ring you want to move</small></span><input type="checkbox" id="s-single"></label>
+  <label class="sw"><span>Reduced effects<small>No particles or fragments, and a shorter trail</small></span><input type="checkbox" id="s-reduced"></label>
+  <label class="sw"><span>Clean screen<small>Hides numbers and buttons for recording. Tap to bring them back for a moment</small></span><input type="checkbox" id="s-clean"></label>
+</section>
+<script>/*GAME*/</script>
+</body>
+</html>
