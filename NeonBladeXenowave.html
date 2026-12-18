@@ -299,6 +299,7 @@ const keys={};
 window.addEventListener('keydown',e=>{
   keys[e.key.toLowerCase()]=true;
   if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(e.key.toLowerCase())) e.preventDefault();
+  if(!player) return; // keys pressed before a game has started
   if(e.key===' '){ initAudio(); doAttack(player.facing); }
   if((e.key==='w'||e.key==='arrowup') && !player.onLadder){ initAudio(); doJump(0); }
 });
@@ -306,6 +307,7 @@ window.addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;});
 
 const touches=new Map();
 function classifyTouch(t,now){
+  if(!player) return;
   const dx=t.x-t.x0, dy=t.y-t.y0, d=Math.hypot(dx,dy);
   if(d<16) return;
   if(Math.abs(dy)>Math.abs(dx)){

@@ -15,21 +15,20 @@ Generated 2026-12-18 by `audit/run.mjs` and `audit/report.mjs`. **Nothing on the
 
 | Class | Pages |
 |---|---|
-| A. Fully functional | 146 |
-| B. Functional with minor issues | 44 |
-| C. Partially functional | 7 |
+| A. Fully functional | 150 |
+| B. Functional with minor issues | 47 |
+| C. Partially functional | 0 |
 | D. Broken | 0 |
 | E. Cannot be verified | 12 |
 | **Total** | **209** |
 
 | Recommendation | Pages |
 |---|---|
-| KEEP | 121 |
+| KEEP | 124 |
 | MERGE | 35 |
-| IMPROVE | 30 |
+| IMPROVE | 32 |
 | ARCHIVE | 9 |
 | REMOVE | 9 |
-| REPAIR | 5 |
 
 ### Issues across the site
 
@@ -41,60 +40,25 @@ Generated 2026-12-18 by `audit/run.mjs` and `audit/report.mjs`. **Nothing on the
 | `EXTERNAL_DEPS` | 18 | Loads files from another website (fonts, CDNs): breaks offline |
 | `NO_BACK_LINK` | 15 | No way back to the directory from the page |
 | `MOBILE_OVERFLOW` | 8 | Page scrolls sideways on a phone |
-| `MISSING_RESOURCE` | 7 | A file the page requests returns 404 |
 | `AUDIO_NOT_STARTED` | 6 | Page uses audio but no AudioContext was ever created in the test |
 | `ROTATE_OVERFLOW` | 6 | Scrolls sideways after rotating |
-| `JS_ERROR` | 5 | Uncaught JavaScript error |
-| `CONSOLE_ERROR` | 3 | Errors logged to the console |
+| `MISSING_RESOURCE` | 6 | A file the page requests returns 404 |
 | `TIMEOUT` | 2 | Froze the test browser for over 90 s (heavy, or hung) |
+| `CONSOLE_ERROR` | 2 | Errors logged to the console |
 | `NO_VIEWPORT_META` | 1 | No viewport meta tag (renders tiny on phones) |
-| `BLANK_AFTER_RESIZE` | 1 | Screen goes blank after rotating |
 
 ## D. Broken (0)
 
-## C. Partially functional (7)
+## C. Partially functional (0)
 
-### `AuroraDancePermission.html` — Aurora Dance
-- Runs but throws JavaScript errors.
-- Errors: `Cannot read properties of undefined (reading 'vx')`
-- Recommendation: **MERGE** · fold into AuroraDanceSpotifyRhythm.html
-
-### `classic/Composer.html` — Music Composer
-- Runs but throws JavaScript errors.
-- Errors: `Failed to execute 'arc' on 'CanvasRenderingContext2D': The radius provided (-16.6457) is negative.`
-- Recommendation: **REPAIR** · Runs but throws JavaScript errors.
-
-### `classic/HarshNoiseNoText.html` — Harsh Noise
-- Runs but throws JavaScript errors.
-- Errors: `Failed to execute 'setTargetAtTime' on 'AudioParam': 3 arguments required, but only 2 present.`
-- Recommendation: **MERGE** · fold into classic/HarshNoiseWallPlayThenSeqThenPads.html
-
-### `GenerativeArtStudioPolished.html` — Art Studio
-- Runs but throws JavaScript errors.
-- Errors: `Cannot read properties of undefined (reading '0')`
-- Recommendation: **REPAIR** · Runs but throws JavaScript errors.
-
-### `LightTapBulbs.html` — Tap Bulbs
-- Goes blank when resized or rotated.
-- Recommendation: **REPAIR** · Goes blank when resized or rotated.
-
-### `MajormetalSavesTheUniverseDBSplash.html` — Major Metal
-- Runs but a file it needs is missing.
-- Missing: 404 http://127.0.0.1:41149/DB771B05-0847-44E2-86C3-C0D06B90FBA1.png
-- Recommendation: **REPAIR** · Runs but a file it needs is missing.
-
-### `NeonBladeXenowave.html` — Neon Blade
-- Runs but throws JavaScript errors.
-- Errors: `Cannot read properties of undefined (reading 'facing')`; `Cannot read properties of undefined (reading 'onLadder')`
-- Recommendation: **REPAIR** · Runs but throws JavaScript errors.
-
-## B. Functional with minor issues (44)
+## B. Functional with minor issues (47)
 
 | Page | Name | Category | Flags | Recommendation |
 |---|---|---|---|---|
 | `ArkanoidHighContrast.html` | Arkanoid HC | Games | MOBILE_OVERFLOW | **IMPROVE** · MOBILE_OVERFLOW |
 | `AudioDestructionLab.html` | Audio Destruction Lab | Utilities | AUDIO_SILENT_IN_TEST NEEDS_DEVICE_OR_FILE | **IMPROVE** · AUDIO_SILENT_IN_TEST |
 | `AudioExtractorStudio.html` | Audio Extractor Studio | Utilities | AUDIO_NOT_STARTED NEEDS_DEVICE_OR_FILE | **IMPROVE** · AUDIO_NOT_STARTED |
+| `AuroraDancePermission.html` | Aurora Dance | Art | AUDIO_SILENT_IN_TEST NEEDS_DEVICE_OR_FILE | **MERGE** · fold into AuroraDanceSpotifyRhythm.html |
 | `AuroraDanceSpotifyRhythm.html` | Aurora Rhythm | Art | AUDIO_SILENT_IN_TEST NEEDS_DEVICE_OR_FILE | **IMPROVE** · AUDIO_SILENT_IN_TEST |
 | `BlackjackLadder.html` | Blackjack Ladder | Games | AUDIO_SILENT_IN_TEST | **IMPROVE** · AUDIO_SILENT_IN_TEST |
 | `Classic.html` | Classic Collection — Deeley.org | Not listed in apps.json | ROTATE_OVERFLOW | **IMPROVE** · ROTATE_OVERFLOW |
@@ -109,6 +73,7 @@ Generated 2026-12-18 by `audit/run.mjs` and `audit/report.mjs`. **Nothing on the
 | `classic/SpinTextlessFixed.html` | Audio Spin | Music Tools | AUDIO_SILENT_IN_TEST NEEDS_DEVICE_OR_FILE | **IMPROVE** · AUDIO_SILENT_IN_TEST |
 | `classic/YakBox3000.html` | Voice Mutator | Music Tools | AUDIO_SILENT_IN_TEST NEEDS_DEVICE_OR_FILE | **IMPROVE** · AUDIO_SILENT_IN_TEST |
 | `DrumMachine.html` | DRUM MACHINE | Not listed in apps.json | NO_VIEWPORT_META | **ARCHIVE** · Published but not listed in apps.json, so nobody can find it from the directory. |
+| `GenerativeArtStudioPolished.html` | Art Studio | Art | MOBILE_OVERFLOW | **IMPROVE** · MOBILE_OVERFLOW |
 | `InfiniteTicTacToe.html` | Tic Tac | Games | AUDIO_SILENT_IN_TEST | **IMPROVE** · AUDIO_SILENT_IN_TEST |
 | `MaisieEatsEverything.html` | Maisie Eats Everything | Maisie's Arcade | AUDIO_SILENT_IN_TEST | **MERGE** · fold into MaisieEatsEverything3.html |
 | `MaisieEatsEverything2.html` | Maisie Eats Everything 2 | Maisie's Arcade | AUDIO_SILENT_IN_TEST | **MERGE** · fold into MaisieEatsEverything3.html |
@@ -118,6 +83,7 @@ Generated 2026-12-18 by `audit/run.mjs` and `audit/report.mjs`. **Nothing on the
 | `MaisiesKittyCatAdventure.html` | Maisie's Kitty Cat Adventure | Maisie's Arcade | AUDIO_SILENT_IN_TEST | **IMPROVE** · AUDIO_SILENT_IN_TEST |
 | `MaisiesUnicornMazeFixed.html` | 🦄 Maisie's Unicorn Maze! | Maisie's Arcade | AUDIO_SILENT_IN_TEST | **IMPROVE** · AUDIO_SILENT_IN_TEST |
 | `MaizeysMagicSpellAcademy.html` | Maisie's Spell Academy | Maisie's Arcade | AUDIO_SILENT_IN_TEST | **IMPROVE** · AUDIO_SILENT_IN_TEST |
+| `MajormetalSavesTheUniverseDBSplash.html` | Major Metal | Games | MOBILE_OVERFLOW | **IMPROVE** · MOBILE_OVERFLOW |
 | `Moviemoji.html` | Movie Emoji | Games | AUDIO_SILENT_IN_TEST | **IMPROVE** · AUDIO_SILENT_IN_TEST |
 | `OneHandMotoIos.html` | Moto Fix | Games | AUDIO_NOT_STARTED | **MERGE** · fold into OneHandMotoAutojump.html |
 | `OscillateScrollBars.html` | Neon Waveform | Art | AUDIO_SILENT_IN_TEST NEEDS_DEVICE_OR_FILE | **MERGE** · fold into classic/Oscillate.html |
@@ -154,7 +120,7 @@ Generated 2026-12-18 by `audit/run.mjs` and `audit/report.mjs`. **Nothing on the
 | `todo/client/index.html` | To-do | Worker front-end (not linked) | MISSING_RESOURCE | **REMOVE (from the published site only)** · Worker front-end copied into the static site. Not linked, not functional here; the live app is on its own domain. Keep in the repo. |
 | `VortexPatternLab.html` | Vortex Lab | Art | AUDIO_NOT_STARTED TIMEOUT NEEDS_DEVICE_OR_FILE | **KEEP** · Could not be verified automatically: needs a manual check. Primary of the "Vortex" family. |
 
-## A. Fully functional (146)
+## A. Fully functional (150)
 
 These loaded, responded to input and showed no errors. Full list in `inventory.csv`.
 

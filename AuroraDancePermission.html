@@ -153,11 +153,12 @@ canvas.addEventListener("pointermove",e=>{
   const gx=Math.floor((e.clientX/W*renderW)/pixelSize);
   const gy=Math.floor((e.clientY/H*renderH)/pixelSize);
   const r=20+Math.hypot(vx,vy)*.5;
-  for(let y=Math.max(0,gy-r);y<Math.min(rows,gy+r);y++)
-    for(let x=Math.max(0,gx-r);x<Math.min(cols,gx+r);x++){
+  for(let y=Math.max(0,Math.floor(gy-r));y<Math.min(rows,Math.ceil(gy+r));y++)
+    for(let x=Math.max(0,Math.floor(gx-r));x<Math.min(cols,Math.ceil(gx+r));x++){
       const d=Math.hypot(x-gx,y-gy);
       if(d<r){
         const p=pixels[y*cols+x];
+        if(!p) continue;
         const f=(1-d/r)**2;
         p.vx+=vx*f*.02; p.vy+=vy*f*.02;
         p.energy=Math.min(p.energy+f*5,10);
