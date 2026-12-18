@@ -501,7 +501,8 @@ async function main() {
   window.addEventListener("pagehide", saveLastState);
 }
 
-const newestFirst = (a, b) => new Date(b.added) - new Date(a.added) || a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+// An app with "pinned": true in apps.json goes first in its tab; everything else is newest first.
+const newestFirst = (a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || new Date(b.added) - new Date(a.added) || a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
 const hostOf = (app) => { try { return new URL(app.path, location.href).hostname; } catch (e) { return ""; } };
 
 function render() {
