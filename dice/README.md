@@ -1,4 +1,4 @@
-# Roll
+# Dice (Roll)
 
 Real-time multiplayer Yahtzee-style dice. 2-6 players, private rooms with a
 short game code, everyone sees the same five dice update live as the current
@@ -39,7 +39,7 @@ actually rolled: both clients see identical dice, a held die's value
 survives a re-roll, the game reaches a real winner, and reconnecting
 restores the same seat and scorecard.
 
-## Deployment (Cloudflare Workers + Durable Objects → roll.deeley.org)
+## Deployment (Cloudflare Workers + Durable Objects → dice.deeley.org)
 
 ```bash
 npm install
