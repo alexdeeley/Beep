@@ -13,7 +13,7 @@ const shot = async (name: string) => { if (SHOTS) { mkdirSync(SHOTS, { recursive
 
 beforeAll(async () => {
   await startServer();
-  try { browser = await webkit.launch(); } catch { browser = await chromium.launch(); }
+  if (process.env.PW_BROWSER === 'chromium') browser = await chromium.launch(); else { try { browser = await webkit.launch(); } catch { browser = await chromium.launch(); } }
   ctx = await browser.newContext({ ...devices['iPhone 15'], extraHTTPHeaders: { 'cf-access-jwt-assertion': await token() } });
   page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
@@ -73,6 +73,7 @@ describe('admin app on an iPhone', () => {
   });
   it('gives a plain message when the file is not an MP3', async () => {
     await page.getByRole('link', { name: 'Upload', exact: true }).click();
+    await page.getByRole('heading', { name: 'Upload episode' }).waitFor();
     writeFileSync('.dev/notes.txt', 'hello');
     await page.setInputFiles('input[type=file]', '.dev/notes.txt');
     await page.getByText(/not an MP3/).waitFor();
