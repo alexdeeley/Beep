@@ -1,0 +1,21 @@
+{
+  // How To Be with Alex Deeley: podcast publishing platform at podcast.deeley.org.
+  // The D1 database_id is filled in at deploy time by scripts/provision.mjs (it finds or creates "podcast-db").
+  "name": "podcast",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-01-15",
+  "compatibility_flags": ["nodejs_compat"],
+  "routes": [{ "pattern": "podcast.deeley.org", "custom_domain": true }],
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true, "html_handling": "none", "not_found_handling": "none" },
+  "d1_databases": [{ "binding": "DB", "database_name": "podcast-db", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }],
+  "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "podcast-media" }],
+  "triggers": { "crons": ["*/5 * * * *", "0 3 * * *"] },
+  "vars": {
+    "SITE_URL": "https://podcast.deeley.org",
+    // Set these two after you create the Cloudflare Access application (see DEPLOY.md, step 5). Until both are set, /admin stays locked.
+    "ACCESS_TEAM_DOMAIN": "",
+    "ACCESS_AUD": "",
+    "ADMIN_EMAILS": ""
+  },
+  "observability": { "enabled": true }
+}

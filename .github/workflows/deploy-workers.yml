@@ -13,7 +13,7 @@ on:
       app:
         description: Which app to deploy
         type: choice
-        options: [arkanoid-duel, gallery, soliteam, draw-together, braille-blitz, drop-wall, ranker, inkprint, todo, studio, dice, roll, both, diagnose]
+        options: [arkanoid-duel, gallery, soliteam, draw-together, braille-blitz, drop-wall, ranker, inkprint, todo, studio, dice, roll, podcast, both, diagnose]
         default: arkanoid-duel
 
 concurrency:
@@ -319,6 +319,63 @@ jobs:
           if [ -n "$TODO_RECOVERY_KEY" ]; then printf '%s' "$TODO_RECOVERY_KEY" | npx wrangler secret put TODO_RECOVERY_KEY && echo "TODO_RECOVERY_KEY set"; else echo "::warning::No TODO_RECOVERY_KEY repository secret: nobody can set a PIN until it is added and this workflow is run again"; fi
       - name: Smoke test
         run: for i in $(seq 1 12); do curl -fsS https://todo.deeley.org/api/health && { echo " todo.deeley.org answers"; exit 0; }; sleep 10; done; echo "::error::todo.deeley.org did not answer"; exit 1
+
+  # How To Be with Alex Deeley: podcast hosting at podcast.deeley.org (podcast/). The token also needs D1 and R2 edit
+  # permission (see podcast/DEPLOY.md, step 3). Admin stays locked until the Cloudflare Access repository variables are set.
+  podcast:
+    if: inputs.app == 'podcast'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: podcast
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API || secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      ACCESS_TEAM_DOMAIN: ${{ vars.PODCAST_ACCESS_TEAM_DOMAIN }}
+      ACCESS_AUD: ${{ vars.PODCAST_ACCESS_AUD }}
+      ADMIN_EMAILS: ${{ vars.PODCAST_ADMIN_EMAILS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: podcast/package-lock.json
+      - name: Check the token is there
+        run: test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Add the CLOUDFLARE_API (or CLOUDFLARE_API_TOKEN) repository secret first"; exit 1; }
+      - run: npm ci
+      - run: npm run typecheck && npm test
+      - run: npm run build:admin
+      - name: Create or find the database and storage bucket
+        run: |
+          node scripts/provision.mjs || { echo "::error::Could not create or find the D1 database and R2 bucket. The Cloudflare token needs D1:Edit and Workers R2 Storage:Edit permission (podcast/DEPLOY.md, step 3)."; exit 1; }
+      - name: Update the database
+        run: npx wrangler d1 migrations apply podcast-db --remote
+      - name: Deploy
+        run: |
+          args=()
+          [ -n "$ACCESS_TEAM_DOMAIN" ] && args+=(--var "ACCESS_TEAM_DOMAIN:$ACCESS_TEAM_DOMAIN")
+          [ -n "$ACCESS_AUD" ] && args+=(--var "ACCESS_AUD:$ACCESS_AUD")
+          [ -n "$ADMIN_EMAILS" ] && args+=(--var "ADMIN_EMAILS:$ADMIN_EMAILS")
+          npx wrangler deploy "${args[@]}"
+      - name: Smoke test
+        run: |
+          for i in $(seq 1 18); do
+            if curl -fsS https://podcast.deeley.org/feed.xml | grep -q "<rss"; then ok=1; break; fi
+            sleep 10
+          done
+          [ -n "$ok" ] || { echo "::error::podcast.deeley.org/feed.xml did not answer"; exit 1; }
+          echo "feed answers"
+          curl -fsS https://podcast.deeley.org/ | grep -q "How To Be" && echo "home page answers"
+          code=$(curl -s -o /dev/null -w '%{http_code}' https://podcast.deeley.org/admin)
+          echo "unauthenticated /admin -> $code"
+          [ "$code" != "200" ] || { echo "::error::/admin is open to the public"; exit 1; }
+          code=$(curl -s -o /dev/null -w '%{http_code}' https://podcast.deeley.org/api/admin/overview)
+          echo "unauthenticated /api/admin/overview -> $code"
+          [ "$code" != "200" ] || { echo "::error::the admin API is open to the public"; exit 1; }
+      - name: Validate the live feed
+        run: node scripts/validate-feed.mjs https://podcast.deeley.org/feed.xml || echo "::warning::The feed has problems or no episodes yet (normal before the first episode is published)"
 
   # Read-only checks: what can the token actually do? Prints results only, never the token.
   studio:

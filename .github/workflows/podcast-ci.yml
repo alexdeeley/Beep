@@ -1,0 +1,30 @@
+name: Podcast CI
+
+on:
+  pull_request:
+    paths: ["podcast/**", ".github/workflows/podcast-ci.yml"]
+  push:
+    branches-ignore: [main]
+    paths: ["podcast/**", ".github/workflows/podcast-ci.yml"]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: podcast
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: podcast/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build:admin
+      - run: npx playwright install --with-deps chromium
+      - name: End-to-end (real Worker, D1 and R2 running locally)
+        run: npm run test:e2e
