@@ -1,0 +1,2 @@
+declare module 'react-dom/client'; declare module 'react' { const R: any; export default R; export const useState: <T>(v: T) => [T, (x: T | ((o: T) => T)) => void]; export const useRef: <T>(v: any) => { current: any }; export const useEffect: any; export const useCallback: <T>(f: T, d: any[]) => T; }
+declare namespace JSX { interface IntrinsicElements { [k: string]: any } interface IntrinsicAttributes { key?: any } }
